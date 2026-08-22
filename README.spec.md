@@ -121,7 +121,7 @@
 | 欄位     | 型別                | 說明                     |
 | -------- | ------------------- | ------------------------ |
 | id       | UUID                | 主鍵                     |
-| user_id  | UUID                | 所屬使用者               |
+| user_id  | UUID FK → users.id  | 所屬使用者               |
 | currency | CHAR(3)             | `TWD` / `USD` / `HKD`    |
 | balance  | DECIMAL(18, 4)      | 快取餘額，絕不能用 FLOAT |
 | status   | ENUM                | `ACTIVE` / `FROZEN`      |
@@ -136,10 +136,10 @@
 | id                      | UUID           | 主鍵                                                |
 | type                    | ENUM           | `DEPOSIT` / `WITHDRAW` / `TRANSFER` / `FX_TRANSFER` |
 | status                  | ENUM           | `PENDING` / `PROCESSING` / `SUCCEEDED` / `FAILED`   |
-| source_wallet_id        | UUID NULL      | 儲值可為空                                          |
-| target_wallet_id        | UUID NULL      | 提領可為空                                          |
-| amount                  | DECIMAL(18, 4) | 源幣別金額                                          |
-| fx_quote_id             | UUID NULL      | 跨境才有                                            |
+| source_wallet_id        | UUID NULL FK → wallets.id   | 儲值可為空                                          |
+| target_wallet_id        | UUID NULL FK → wallets.id   | 提領可為空                                          |
+| amount                  | DECIMAL(18, 4)              | 源幣別金額                                          |
+| fx_quote_id             | UUID NULL FK → fx_quotes.id | 跨境才有                                            |
 | fee_amount              | DECIMAL(18, 4) | 手續費                                              |
 | failure_reason          | TEXT NULL      |                                                     |
 | created_at / updated_at | TIMESTAMPTZ    |                                                     |
@@ -150,9 +150,9 @@
 
 | 欄位           | 型別           | 說明               |
 | -------------- | -------------- | ------------------ |
-| id             | UUID           | 主鍵               |
-| transaction_id | UUID           | 所屬業務交易       |
-| wallet_id      | UUID           | 被異動的錢包       |
+| id             | UUID                            | 主鍵                               |
+| transaction_id | UUID FK → transactions.id       | 所屬業務交易；一筆交易對應多筆分錄 |
+| wallet_id      | UUID FK → wallets.id            | 這筆分錄實際異動的錢包             |
 | direction      | ENUM           | `DEBIT` / `CREDIT` |
 | amount         | DECIMAL(18, 4) | 永遠為正數         |
 | currency       | CHAR(3)        |                    |
@@ -165,7 +165,7 @@
 | 欄位          | 型別                    | 說明                       |
 | ------------- | ----------------------- | -------------------------- |
 | key           | VARCHAR                 | 請求頭 `Idempotency-Key`   |
-| user_id       | UUID                    | 範圍限於該使用者           |
+| user_id       | UUID FK → users.id      | 範圍限於該使用者           |
 | request_hash  | VARCHAR                 | 同一 key 換 payload 要拒絕 |
 | response_code | INT NULL                |                            |
 | response_body | JSONB NULL              | 重放時直接回先前結果       |

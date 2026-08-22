@@ -12,3 +12,63 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum WalletStatus {
+  ACTIVE
+  FROZEN
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  TRANSFER
+  FX_TRANSFER
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+
+model Users {
+  id String @id @default(uuid())
+  email String @unique @db.VarChar()
+  password_hash String @db.VarChar()
+  created_at DateTime @default(now())
+
+  wallets Wallets[]
+}
+
+model Wallets {
+  id String @id @default(uuid()) @db.Uuid()
+  user_id String @db.VarChar()
+  currency String @db.Char(3)
+  balance Decimal @db.Decimal(18,4)
+  status WalletStatus @default(ACTIVE)
+
+  user Users @relation(fields: [user_id], references: [id])
+  sourceWallet Transactions[] @relation("SourceWallet")
+  targetWallet Transactions[] @relation("TargetWallet")
+  @@unique([user_id, currency])
+}
+
+
+model Transactions {
+  id String @id @default(uuid()) @db.Uuid()
+  type TransactionType
+  status TransactionStatus @default(PENDING)
+  source_wallet_id String? @db.Uuid()
+  target_wallet_id String? @db.Uuid()
+  amount Decimal @db.Decimal(18,4)
+  fx_quote_id String?
+  fee_amount Decimal @db.Decimal(18,4)
+  failure_reason String? @db.Text()
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  
+  source_wallet Wallets? @relation("SourceWallet", fields: [source_wallet_id], references: [id])
+  target_wallet Wallets? @relation("TargetWallet", fields: [target_wallet_id], references: [id])
+}
