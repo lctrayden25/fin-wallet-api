@@ -32,27 +32,40 @@ enum TransactionStatus {
   FAILED
 }
 
+enum Direction {
+  DEBIT
+  CREDIT
+}
+
+enum IdempotencyKeyStatus {
+  PROCESSING
+  COMPLETED
+}
 
 model Users {
-  id String @id @default(uuid())
+  id String @id @default(uuid()) @db.Uuid()
   email String @unique @db.VarChar()
   password_hash String @db.VarChar()
   created_at DateTime @default(now())
 
   wallets Wallets[]
+  idempotency_keys IdempotencyKeys[]
 }
 
 model Wallets {
   id String @id @default(uuid()) @db.Uuid()
-  user_id String @db.VarChar()
+  user_id String @db.Uuid()
   currency String @db.Char(3)
   balance Decimal @db.Decimal(18,4)
   status WalletStatus @default(ACTIVE)
+
+  ledger_entries LedgerEntries[]
 
   user Users @relation(fields: [user_id], references: [id])
   sourceWallet Transactions[] @relation("SourceWallet")
   targetWallet Transactions[] @relation("TargetWallet")
   @@unique([user_id, currency])
+  @@index([user_id, currency])
 }
 
 
@@ -63,7 +76,7 @@ model Transactions {
   source_wallet_id String? @db.Uuid()
   target_wallet_id String? @db.Uuid()
   amount Decimal @db.Decimal(18,4)
-  fx_quote_id String?
+  fx_quote_id String? @db.Uuid()
   fee_amount Decimal @db.Decimal(18,4)
   failure_reason String? @db.Text()
   created_at DateTime @default(now())
@@ -71,4 +84,50 @@ model Transactions {
   
   source_wallet Wallets? @relation("SourceWallet", fields: [source_wallet_id], references: [id])
   target_wallet Wallets? @relation("TargetWallet", fields: [target_wallet_id], references: [id])
+  fx_quote FxQuotes? @relation(fields: [fx_quote_id], references: [id])
+  ledger_entries LedgerEntries[]
+}
+
+model LedgerEntries {
+  id String @id @default(uuid()) @db.Uuid()
+  transaction_id String @db.Uuid()
+  wallet_id String @db.Uuid()
+  direction Direction
+  amount Decimal @db.Decimal(18,4)
+  currency String @db.Char(3)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  transaction Transactions @relation(fields: [transaction_id], references: [id])
+  wallet Wallets @relation(fields: [wallet_id], references: [id])
+
+  @@index([wallet_id, created_at])
+}
+
+
+model IdempotencyKeys {
+  key String @db.Uuid()
+  user_id String @db.Uuid()
+  request_hash String @db.VarChar(64)
+  response_code Int? @db.Integer()
+  response_body Json? @db.Json()
+  status IdempotencyKeyStatus @default(PROCESSING)
+  created_at DateTime @default(now())
+
+  user Users @relation(fields: [user_id], references: [id])
+
+  @@id([user_id, key])
+  @@index([user_id, key])
+}
+
+model FxQuotes {
+  id String @id @default(uuid()) @db.Uuid()
+  base_currency String @db.Char(3)
+  quote_currency String @db.Char(3)
+  rate Decimal @db.Decimal(18,4)
+  fee_bps Int @db.Integer()
+  expires_at DateTime @db.Timestamp()
+  consumed_at DateTime? @db.Timestamp()
+
+  transactions Transactions[]
 }

@@ -107,84 +107,146 @@
 
 ### 3.1 表設計
 
-**users**
+對應 `prisma/schema.prisma`。餘額在 `wallets.balance` 快取；對帳與爭議以 `ledger_entries` 為準。
 
-| 欄位          | 型別           | 說明     |
-| ------------- | -------------- | -------- |
-| id            | UUID           | 主鍵     |
-| email         | VARCHAR UNIQUE | 登入帳號 |
-| password_hash | VARCHAR        | Argon2   |
-| created_at    | TIMESTAMPTZ    |          |
+```mermaid
+erDiagram
+  Users ||--o{ Wallets : "user_id"
+  Users ||--o{ IdempotencyKeys : "user_id"
+  Wallets ||--o{ Transactions : "source_wallet_id"
+  Wallets ||--o{ Transactions : "target_wallet_id"
+  Wallets ||--o{ LedgerEntries : "wallet_id"
+  Transactions ||--o{ LedgerEntries : "transaction_id"
+  FxQuotes ||--o{ Transactions : "fx_quote_id"
+```
 
-**wallets**
+#### 關聯總表
 
-| 欄位     | 型別                | 說明                     |
-| -------- | ------------------- | ------------------------ |
-| id       | UUID                | 主鍵                     |
-| user_id  | UUID FK → users.id  | 所屬使用者               |
-| currency | CHAR(3)             | `TWD` / `USD` / `HKD`    |
-| balance  | DECIMAL(18, 4)      | 快取餘額，絕不能用 FLOAT |
-| status   | ENUM                | `ACTIVE` / `FROZEN`      |
-| unique   | (user_id, currency) | 同一人同一幣別一個錢包   |
+| 來源欄位 | 指向 | 基數 | 用途 |
+| -------- | ---- | ---- | ---- |
+| `wallets.user_id` | `users.id` | N : 1 | 錢包屬於哪個使用者 |
+| `idempotency_keys.user_id` | `users.id` | N : 1 | 這把冪等 key 的範圍限於該使用者 |
+| `transactions.source_wallet_id` | `wallets.id` | N : 1，可空 | 錢從哪裡出去（儲值為空） |
+| `transactions.target_wallet_id` | `wallets.id` | N : 1，可空 | 錢進到哪裡（提領為空） |
+| `transactions.fx_quote_id` | `fx_quotes.id` | N : 1，可空 | 跨境交易鎖定的匯率；同幣種為空 |
+| `ledger_entries.transaction_id` | `transactions.id` | N : 1 | 這筆分錄屬於哪一筆業務交易 |
+| `ledger_entries.wallet_id` | `wallets.id` | N : 1 | 這筆分錄實際異動哪個錢包 |
 
-**transactions**
+`transactions` 的來源／去向都指向 `wallets`，Prisma relation 名稱分別是 `SourceWallet`、`TargetWallet`。
 
-一筆「業務交易」。轉帳、儲值、提領各一筆。
+---
 
-| 欄位                    | 型別           | 說明                                                |
-| ----------------------- | -------------- | --------------------------------------------------- |
-| id                      | UUID           | 主鍵                                                |
-| type                    | ENUM           | `DEPOSIT` / `WITHDRAW` / `TRANSFER` / `FX_TRANSFER` |
-| status                  | ENUM           | `PENDING` / `PROCESSING` / `SUCCEEDED` / `FAILED`   |
-| source_wallet_id        | UUID NULL FK → wallets.id   | 儲值可為空                                          |
-| target_wallet_id        | UUID NULL FK → wallets.id   | 提領可為空                                          |
-| amount                  | DECIMAL(18, 4)              | 源幣別金額                                          |
-| fx_quote_id             | UUID NULL FK → fx_quotes.id | 跨境才有                                            |
-| fee_amount              | DECIMAL(18, 4) | 手續費                                              |
-| failure_reason          | TEXT NULL      |                                                     |
-| created_at / updated_at | TIMESTAMPTZ    |                                                     |
+#### Schema: `Users`
 
-**ledger_entries（不可變分錄）**
+登入帳號。一個 user 可有多個錢包（每幣別一張）、多筆冪等紀錄。
 
-一筆 transaction 對應多筆借貸。**寫入後禁止 UPDATE / DELETE。**
+| 欄位 | 型別 | 約束 | 用途 |
+| ---- | ---- | ---- | ---- |
+| `id` | UUID | PK | 使用者主鍵。被 `wallets.user_id`、`idempotency_keys.user_id` 參照 |
+| `email` | VARCHAR | UNIQUE | 登入帳號，全表不可重複 |
+| `password_hash` | VARCHAR | | Argon2 雜湊後的密碼，禁止存明文 |
+| `created_at` | TIMESTAMPTZ | 預設 `now()` | 註冊時間 |
 
-| 欄位           | 型別           | 說明               |
-| -------------- | -------------- | ------------------ |
-| id             | UUID                            | 主鍵                               |
-| transaction_id | UUID FK → transactions.id       | 所屬業務交易；一筆交易對應多筆分錄 |
-| wallet_id      | UUID FK → wallets.id            | 這筆分錄實際異動的錢包             |
-| direction      | ENUM           | `DEBIT` / `CREDIT` |
-| amount         | DECIMAL(18, 4) | 永遠為正數         |
-| currency       | CHAR(3)        |                    |
-| created_at     | TIMESTAMPTZ    |                    |
+**回指：** `wallets` → `wallets`；`idempotency_keys` → `idempotency_keys`。
 
-**idempotency_keys**
+---
 
-金融冪等必須進資料庫，不能只放 Redis。
+#### Schema: `Wallets`
 
-| 欄位          | 型別                    | 說明                       |
-| ------------- | ----------------------- | -------------------------- |
-| key           | VARCHAR                 | 請求頭 `Idempotency-Key`   |
-| user_id       | UUID FK → users.id      | 範圍限於該使用者           |
-| request_hash  | VARCHAR                 | 同一 key 換 payload 要拒絕 |
-| response_code | INT NULL                |                            |
-| response_body | JSONB NULL              | 重放時直接回先前結果       |
-| status        | ENUM                    | `PROCESSING` / `COMPLETED` |
-| created_at    | TIMESTAMPTZ             |                            |
-| unique        | (user_id, key)          |                            |
-| 保留期限      | 至少 24 小時，建議 7 天 |                            |
+某個使用者、某個幣別的錢包。`balance` 是快取餘額；真相是該錢包所有 `ledger_entries` 的 credit − debit。
 
-**fx_quotes**
+| 欄位 | 型別 | 約束 | 用途 |
+| ---- | ---- | ---- | ---- |
+| `id` | UUID | PK | 錢包主鍵。被 `transactions.source_wallet_id`、`transactions.target_wallet_id`、`ledger_entries.wallet_id` 參照 |
+| `user_id` | UUID | FK → `users.id` | 所屬使用者 |
+| `currency` | CHAR(3) | | ISO 4217，例如 `TWD` / `USD` / `HKD` |
+| `balance` | DECIMAL(18, 4) | | 快取餘額。禁止 FLOAT |
+| `status` | ENUM `WalletStatus` | 預設 `ACTIVE` | `ACTIVE`：可進出帳；`FROZEN`：拒絕轉出 |
 
-| 欄位           | 型別             | 說明                  |
-| -------------- | ---------------- | --------------------- |
-| id             | UUID             |                       |
-| base_currency  | CHAR(3)          |                       |
-| quote_currency | CHAR(3)          |                       |
-| rate           | DECIMAL(18, 8)   |                       |
-| fee_bps        | INT              | 例如 50 = 0.50%       |
-| expires_at     | TIMESTAMPTZ      | 建議 30–60 秒         |
-| consumed_at    | TIMESTAMPTZ NULL | 一張 quote 只能用一次 |
+**唯一約束：** `@@unique([user_id, currency])` — 同一人同一幣別只能有一張錢包。
+
+**回指：** `user` → `users`；`sourceWallet` / `targetWallet` → `transactions`；`ledger_entries` → `ledger_entries`。
+
+---
+
+#### Schema: `Transactions`
+
+一筆業務交易。儲值、提領、同幣轉帳、跨境轉帳各一列。借貸明細不寫在這裡，寫在 `ledger_entries`。
+
+| 欄位 | 型別 | 約束 | 用途 |
+| ---- | ---- | ---- | ---- |
+| `id` | UUID | PK | 交易主鍵。被 `ledger_entries.transaction_id` 參照 |
+| `type` | ENUM `TransactionType` | | `DEPOSIT` 儲值；`WITHDRAWAL` 提領；`TRANSFER` 同幣轉帳；`FX_TRANSFER` 跨境 |
+| `status` | ENUM `TransactionStatus` | 預設 `PENDING` | `PENDING` → `PROCESSING` → `SUCCEEDED` / `FAILED` |
+| `source_wallet_id` | UUID NULL | FK → `wallets.id`（`SourceWallet`） | 出帳錢包。`DEPOSIT` 為空 |
+| `target_wallet_id` | UUID NULL | FK → `wallets.id`（`TargetWallet`） | 入帳錢包。`WITHDRAWAL` 為空 |
+| `amount` | DECIMAL(18, 4) | | 源幣別金額（轉出、儲值或提領的面額） |
+| `fx_quote_id` | UUID NULL | FK → `fx_quotes.id` | 跨境才有；同幣種交易必須為空 |
+| `fee_amount` | DECIMAL(18, 4) | | 手續費。MVP 可為 0 |
+| `failure_reason` | TEXT NULL | | 失敗原因，僅 `FAILED` 時有值 |
+| `created_at` | TIMESTAMPTZ | 預設 `now()` | 建立時間 |
+| `updated_at` | TIMESTAMPTZ | `@updatedAt` | 狀態變更時間 |
+
+**回指：** `source_wallet` / `target_wallet` → `wallets`；`fx_quote` → `fx_quotes`；`ledger_entries` → `ledger_entries`。
+
+---
+
+#### Schema: `LedgerEntries`（不可變分錄）
+
+一筆 `transactions` 對應多筆借貸。寫入後禁止改金額或方向。對帳：同一交易 debit 總和 = credit 總和；錢包 `balance` 應等於該錢包所有 credit − debit。
+
+| 欄位 | 型別 | 約束 | 用途 |
+| ---- | ---- | ---- | ---- |
+| `id` | UUID | PK | 分錄主鍵 |
+| `transaction_id` | UUID | FK → `transactions.id` | 所屬業務交易。一筆交易多筆分錄 |
+| `wallet_id` | UUID | FK → `wallets.id` | 這筆分錄實際加減的錢包 |
+| `direction` | ENUM `Direction` | | `DEBIT`：錢包減少；`CREDIT`：錢包增加 |
+| `amount` | DECIMAL(18, 4) | | 永遠為正數；加減由 `direction` 決定 |
+| `currency` | CHAR(3) | | 該分錄幣別，通常等於該錢包的 `wallets.currency` |
+| `created_at` | TIMESTAMPTZ | 預設 `now()` | 寫入時間 |
+| `updated_at` | TIMESTAMPTZ | `@updatedAt` | Prisma 自動欄位。應用層仍視為不可變 |
+
+**回指：** `transaction` → `transactions`；`wallet` → `wallets`。
+
+---
+
+#### Schema: `IdempotencyKeys`
+
+金融冪等必須進資料庫，不能只放 Redis。寫入類 API（儲值、提領、轉帳）帶 `Idempotency-Key` header，先插入本表再執行業務。
+
+| 欄位 | 型別 | 約束 | 用途 |
+| ---- | ---- | ---- | ---- |
+| `key` | UUID | 複合 PK 的一部分 | request header `Idempotency-Key`，由 **client 產生**，不可用 DB `@default` |
+| `user_id` | UUID | 複合 PK 的一部分；FK → `users.id` | 冪等範圍限於該使用者 |
+| `request_hash` | VARCHAR(64) | | 請求 payload 的 hash。同一 key 換 payload 回 `409 CONFLICT` |
+| `response_code` | INT NULL | | 完成後存當初的 HTTP status，重放時沿用 |
+| `response_body` | JSON NULL | | 完成後存當初回應，重放時直接回這份 |
+| `status` | ENUM `IdempotencyKeyStatus` | 預設 `PROCESSING` | `PROCESSING`：執行中；`COMPLETED`：可重放結果 |
+| `created_at` | TIMESTAMPTZ | 預設 `now()` | 寫入時間。清理過期列時用它判斷 |
+
+**主鍵：** `@@id([user_id, key])` — 同一個 user 同一把 key 只能有一列。不同 user 可以使用同一把 key。不要把 `key` 單獨設成全域 `@id`。
+
+**不是欄位：** 保留期限是清理政策，至少 24 小時、建議 7 天。排程刪 `created_at` 過期的列即可。
+
+**回指：** `user` → `users`。本表不直接 FK 到 `transactions`；重放時從 `response_body` 拿當初的交易結果。
+
+---
+
+#### Schema: `FxQuotes`
+
+跨境轉帳先鎖定匯率，再依這張 quote 執行。過期或已消耗的 quote 不可再用。
+
+| 欄位 | 型別 | 約束 | 用途 |
+| ---- | ---- | ---- | ---- |
+| `id` | UUID | PK | quote 主鍵。被 `transactions.fx_quote_id` 參照 |
+| `base_currency` | CHAR(3) | | 源幣別，例如 `TWD` |
+| `quote_currency` | CHAR(3) | | 目標幣別，例如 `USD` |
+| `rate` | DECIMAL(18, 4) | | 鎖定匯率：1 `base` = `rate` `quote` |
+| `fee_bps` | INT | | 手續費基點，例如 `50` = 0.50% |
+| `expires_at` | TIMESTAMP | | 過期時間，建議建立後 30–60 秒 |
+| `consumed_at` | TIMESTAMP NULL | | 被一筆 `FX_TRANSFER` 使用的時間。一張 quote 只能用一次；未使用為空 |
+
+**回指：** `transactions` → `transactions`（一張 quote 理論上只會被一筆交易消耗）。
 
 ### 3.2 同幣種轉帳範例
 
