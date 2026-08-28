@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { hash } from 'argon2';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compiler-edge';
 
 @Injectable()
 export class AuthService {
@@ -22,18 +23,27 @@ export class AuthService {
     }
 
     const hashedPassword = await hash(password);
-    const newUser = await this.prisma.users.create({
-      data: {
-        email: normalizedEmail,
-        password_hash: hashedPassword,
-      },
-      select: {
-        id: true,
-        email: true,
-        created_at: true,
-      },
-    });
+    try {
+      const newUser = await this.prisma.users.create({
+        data: {
+          email: normalizedEmail,
+          password_hash: hashedPassword,
+        },
+        select: {
+          id: true,
+          email: true,
+          created_at: true,
+        },
+      });
 
-    return newUser;
+      return newUser;
+    } catch (error) {
+      if (error instanceof PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictException('User already exists');
+        }
+      }
+      throw error;
+    }
   }
 }

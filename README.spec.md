@@ -416,6 +416,8 @@ sequenceDiagram
 4. `helmet` 保護 HTTP 標頭
 5. 全站 rate limit；登入端點更嚴（例如每 IP 每分鐘 5 次）
 6. 統一錯誤格式：`{ code, message, requestId }`
+   - **已做：** `RequestIdMiddleware`（每個請求產生 / 傳遞 request id，寫入 `x-request-id`）
+   - **backlog：** Exception Filter（`@Catch()` + `useGlobalFilters`）。登入 / JWT 時再做，把 Nest 預設 `{ statusCode, message, error }` 收成三欄。Service 繼續 `throw HttpException`，不要在 controller 組 JSON。
 7. 密碼、token 禁止寫進 log
 
 **完成定義**
