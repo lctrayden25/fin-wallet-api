@@ -1,7 +1,7 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { NextFunction, Request, Response } from 'express';
 import { generateRequestId } from '../utils';
-import { REQUEST_ID_HEADER } from '../header/constant';
+import { REQUEST_ID_HEADER } from 'src/common/utils/constants';
 
 @Injectable()
 export class RequestIdMiddleware implements NestMiddleware {
