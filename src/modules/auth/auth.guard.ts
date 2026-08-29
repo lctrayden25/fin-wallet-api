@@ -29,19 +29,19 @@ export class AuthGuard implements CanActivate {
         where: {
           email: payload.email,
         },
+        select: {
+          id: true,
+          email: true,
+          created_at: true,
+        },
       });
 
       if (!foundUser) throw new UnauthorizedException();
 
-      const user = foundUser as {
-        id: string;
-        email: string;
-        created_at: Date;
-      };
-
-      request['user'] = user;
+      request['user'] = foundUser;
     } catch (error) {
-      throw new UnauthorizedException(error);
+      console.error(error);
+      throw new UnauthorizedException();
     }
     return true;
   }
@@ -55,7 +55,8 @@ export class AuthGuard implements CanActivate {
       const [type, token] = authorizationHeader.split(' ') ?? [];
       return type === 'Bearer' ? token : undefined;
     } catch (error) {
-      throw new UnauthorizedException(error);
+      console.error(error);
+      throw new UnauthorizedException();
     }
   }
 }

@@ -1,7 +1,6 @@
 import {
   ConflictException,
   Injectable,
-  NotFoundException,
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -77,12 +76,12 @@ export class AuthService implements OnModuleInit {
     });
 
     if (!foundUser) {
-      throw new NotFoundException('User not found or email is incorrect');
+      throw new UnauthorizedException('INVALID_CREDENTIALS');
     }
 
     const isPasswordValid = await verify(foundUser?.password_hash, password);
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Password is incorrect');
+      throw new UnauthorizedException('INVALID_CREDENTIALS');
     }
 
     const payload = { sub: foundUser.id, email: foundUser.email };

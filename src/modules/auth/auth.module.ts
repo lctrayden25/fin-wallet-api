@@ -4,10 +4,11 @@ import { AuthService } from './auth.service';
 import { PrismaModule } from 'src/prisma/prisma.module';
 import { JwtModule } from '@nestjs/jwt';
 import { jwtSecret } from 'src/common/utils/constants';
+import { AuthGuard } from './auth.guard';
 
 @Module({
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, AuthGuard],
   imports: [
     PrismaModule,
     JwtModule.register({
@@ -16,5 +17,6 @@ import { jwtSecret } from 'src/common/utils/constants';
       signOptions: { expiresIn: '1h' },
     }),
   ],
+  exports: [AuthGuard],
 })
 export class AuthModule {}
