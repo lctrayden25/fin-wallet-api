@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateWalletDto } from './dto/createWallet.dto';
-import { Prisma } from 'generated/prisma/client';
+import { Prisma, WalletStatus } from 'generated/prisma/client';
 import { Request } from 'express';
 
 @Injectable()
@@ -41,10 +41,10 @@ export class WalletService {
   }
 
   async createWallet(body: CreateWalletDto, req: Request) {
-    const { user_id, currency, balance } = body;
+    const { currency } = body;
 
     const loggedInUser = req.user;
-    if (loggedInUser?.id !== user_id) {
+    if (!loggedInUser?.id) {
       throw new UnauthorizedException(
         'You are not authorized to create a wallet for this user',
       );
@@ -54,7 +54,7 @@ export class WalletService {
       {
         where: {
           user_id_currency_unique: {
-            user_id: user_id,
+            user_id: loggedInUser?.id,
             currency: currency,
           },
         },
@@ -67,10 +67,11 @@ export class WalletService {
 
     const newWalletData: Prisma.WalletsCreateInput = {
       currency: currency,
-      balance,
+      balance: new Prisma.Decimal(0),
+      status: WalletStatus.ACTIVE,
       user: {
         connect: {
-          id: user_id,
+          id: loggedInUser?.id,
         },
       },
     };
