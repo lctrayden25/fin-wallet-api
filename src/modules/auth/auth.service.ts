@@ -8,7 +8,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { hash, verify } from 'argon2';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compiler-edge';
-import { LoginDto } from './dto/login.dto';
+import { LoginDto, LoginResponseDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
 
 @Injectable()
@@ -61,7 +61,7 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async login(loginInput: LoginDto) {
+  async login(loginInput: LoginDto): Promise<LoginResponseDto> {
     const { email, password } = loginInput;
     const normalizedEmail = email.trim().toLowerCase();
     const foundUser = await this.prisma.users.findUnique({
@@ -88,11 +88,9 @@ export class AuthService implements OnModuleInit {
     const accessToken = await this.jwtService.signAsync(payload);
 
     return {
-      user: {
-        id: foundUser.id,
-        email: foundUser.email,
-        accessToken,
-      },
+      id: foundUser.id,
+      email: foundUser.email,
+      accessToken,
     };
   }
 }

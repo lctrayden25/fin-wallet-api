@@ -14,3 +14,14 @@ export class LoginDto {
   @ApiProperty({ type: String, example: 'password123' })
   password: string;
 }
+
+export class LoginResponseDto {
+  @IsString()
+  id: string;
+
+  @IsString()
+  email: string;
+
+  @IsString()
+  accessToken: string;
+}
