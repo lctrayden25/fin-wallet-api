@@ -7,7 +7,6 @@ import { AuthModule } from './modules/auth/auth.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
-import { WalletService } from './modules/wallet/wallet.service';
 import { WalletModule } from './modules/wallet/wallet.module';
 
 @Module({
@@ -19,7 +18,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
       throttlers: [
         {
           ttl: 60000,
-          limit: 10, // 10 requests per minute
+          limit: 100, // 10 requests per minute
         },
       ],
     }),
@@ -32,7 +31,6 @@ import { WalletModule } from './modules/wallet/wallet.module';
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
-    WalletService,
   ],
 })
 export class AppModule implements NestModule {

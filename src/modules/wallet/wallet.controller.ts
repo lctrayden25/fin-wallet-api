@@ -1,7 +1,42 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { WalletService } from './wallet.service';
+import { AuthGuard } from '../auth/auth.guard';
+import { CreateWalletDto } from './dto/createWallet.dto';
+import type { Request } from 'express';
 
 @Controller('wallet')
+@UseGuards(AuthGuard) // this guard is applied to all routes in this controller
 export class WalletController {
   constructor(private readonly walletService: WalletService) {}
+
+  @Get()
+  async getWallets() {
+    return await this.walletService.getWallets();
+  }
+
+  @Get('/user/:userId')
+  async getWalletByUserId(
+    @Param('userId') userId: string,
+    @Req() req: Request,
+  ) {
+    return await this.walletService.getWalletsByUserId(userId, req);
+  }
+
+  @Get('/:id')
+  async getWalletById(@Param('id') id: string) {
+    return await this.walletService.getWalletById(id);
+  }
+
+  @Post()
+  async createWallet(@Body() body: CreateWalletDto, @Req() req: Request) {
+    return await this.walletService.createWallet(body, req);
+  }
 }

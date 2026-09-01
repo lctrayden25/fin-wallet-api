@@ -72,7 +72,7 @@ model Wallets {
   user Users @relation(fields: [user_id], references: [id])
   sourceWallet Transactions[] @relation("SourceWallet")
   targetWallet Transactions[] @relation("TargetWallet")
-  @@unique(name: "user_id_currency_test", [user_id, currency])
+  @@unique(name: "user_id_currency_unique", [user_id, currency])
   @@index([user_id, currency])
 }
 
