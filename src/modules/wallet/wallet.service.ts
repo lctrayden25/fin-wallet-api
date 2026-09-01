@@ -1,6 +1,8 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -29,12 +31,22 @@ export class WalletService {
     });
   }
 
-  async getWalletById(id: string) {
-    const wallet = await this.prisma.wallets.findUniqueOrThrow({
+  async getWalletById(id: string, req: Request) {
+    if (!req.user?.id) {
+      throw new ForbiddenException(
+        'You are not authorized to access this resource',
+      );
+    }
+
+    const wallet = await this.prisma.wallets.findUnique({
       where: {
         id: id,
       },
     });
+
+    if (!wallet || wallet.user_id !== req.user.id) {
+      throw new NotFoundException('Wallet not found');
+    }
 
     return wallet;
   }

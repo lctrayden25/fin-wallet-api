@@ -31,8 +31,8 @@ export class WalletController {
   }
 
   @Get('/:id')
-  async getWalletById(@Param('id') id: string) {
-    return await this.walletService.getWalletById(id);
+  async getWalletById(@Param('id') id: string, @Req() req: Request) {
+    return await this.walletService.getWalletById(id, req);
   }
 
   @Post()
