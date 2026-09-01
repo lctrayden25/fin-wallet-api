@@ -17,10 +17,10 @@ import type { Request } from 'express';
 export class WalletController {
   constructor(private readonly walletService: WalletService) {}
 
-  @Get()
-  async getWallets() {
-    return await this.walletService.getWallets();
-  }
+  // @Get()
+  // async getWallets() {
+  //   return await this.walletService.getWallets();
+  // }
 
   @Get('/user/:userId')
   async getWalletByUserId(

@@ -11,10 +11,9 @@ import { Request } from 'express';
 @Injectable()
 export class WalletService {
   constructor(private readonly prisma: PrismaService) {}
-
-  async getWallets() {
-    return await this.prisma.wallets.findMany();
-  }
+  // async getWallets() {
+  //   return await this.prisma.wallets.findMany();
+  // }
 
   async getWalletsByUserId(userId: string, req: Request) {
     if (req.user?.id !== userId) {
