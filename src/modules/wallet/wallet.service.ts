@@ -139,7 +139,7 @@ export class WalletService {
       });
 
       if (walletResult.count !== 1) {
-        throw new BadGatewayException('Failed to update wallet balance');
+        throw new BadRequestException('Failed to update wallet balance');
       }
 
       const transactionResult = await tx.transactions.create({
@@ -207,7 +207,7 @@ export class WalletService {
       });
 
       if (walletResult.count !== 1) {
-        throw new BadGatewayException('Failed to update wallet balance');
+        throw new BadRequestException('Failed to update wallet balance');
       }
 
       const transactionResult = await tx.transactions.create({
