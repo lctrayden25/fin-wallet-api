@@ -19,13 +19,13 @@ import { Request } from 'express';
 import { DepositToWalletDto } from './dto/depositToWallet.dto';
 import Decimal from 'decimal.js';
 import { WithdrawFromWalletDto } from './dto/withdrawFromWallet.dto';
+import { CreateTransferDto } from './dto/createTransfer.dto';
 
 @Injectable()
 export class WalletService {
-  constructor(private readonly prisma: PrismaService) {}
-  // async getWallets() {
-  //   return await this.prisma.wallets.findMany();
-  // }
+  constructor(private readonly prisma: PrismaService) {
+    console.log('WalletService constructor');
+  }
 
   async getWalletsByUserId(userId: string, req: Request) {
     if (req.user?.id !== userId) {
@@ -233,5 +233,135 @@ export class WalletService {
     });
 
     return { message: 'Withdrawal successful', result };
+  }
+
+  async createTransfer(id: string, body: CreateTransferDto, req: Request) {
+    const { amount, targetWalletId } = body;
+
+    if (!req.user?.id) {
+      throw new UnauthorizedException(
+        'You are not authorized to transfer between wallets',
+      );
+    }
+
+    if (id === targetWalletId) {
+      throw new BadRequestException('You cannot transfer to the same wallet');
+    }
+
+    const foundSourceWallet = await this.getWalletById(id, req);
+    if (!foundSourceWallet) {
+      throw new NotFoundException('You cannot transfer money from this wallet');
+    }
+
+    const foundTargetWallet = await this.prisma.wallets.findUnique({
+      where: {
+        id: targetWalletId,
+      },
+      select: {
+        id: true,
+        currency: true,
+      },
+    });
+    if (!foundTargetWallet || !foundTargetWallet.id) {
+      throw new NotFoundException('You cannot transfer money to this wallet');
+    }
+
+    const parsedAmount = new Decimal(amount);
+
+    if (parsedAmount.lte(0) || parsedAmount.isNaN()) {
+      throw new BadRequestException('Invalid amount');
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      if (foundSourceWallet.currency !== foundTargetWallet.currency) {
+        throw new BadRequestException(
+          'You cannot transfer money to a different currency',
+        );
+      }
+
+      await tx.$queryRaw`SELECT id from "Wallets" where id  IN (${id}, ${targetWalletId}) ORDER BY id FOR UPDATE`;
+
+      const sourceWalletResult = await tx.wallets.updateMany({
+        where: {
+          id: foundSourceWallet.id,
+          status: WalletStatus.ACTIVE,
+          balance: {
+            gte: parsedAmount,
+          },
+          currency: foundSourceWallet.currency,
+        },
+        data: {
+          balance: {
+            decrement: parsedAmount,
+          },
+        },
+      });
+
+      if (sourceWalletResult.count !== 1) {
+        throw new BadRequestException(
+          'You cannot transfer money from this wallet',
+        );
+      }
+
+      const targetWalletResult = await tx.wallets.updateMany({
+        where: {
+          id: foundTargetWallet.id,
+          status: WalletStatus.ACTIVE,
+          currency: foundTargetWallet.currency,
+        },
+        data: {
+          balance: {
+            increment: parsedAmount,
+          },
+        },
+      });
+
+      if (targetWalletResult.count !== 1) {
+        throw new BadRequestException(
+          'You cannot transfer money to this wallet',
+        );
+      }
+
+      const transactionResult = await tx.transactions.create({
+        data: {
+          type: TransactionType.TRANSFER,
+          amount: parsedAmount,
+          source_wallet_id: foundSourceWallet.id,
+          target_wallet_id: foundTargetWallet.id,
+          status: TransactionStatus.SUCCEEDED,
+          fee_amount: new Decimal('0'),
+        },
+      });
+
+      const sourceLedgerEntryResult = await tx.ledgerEntries.create({
+        data: {
+          wallet_id: foundSourceWallet.id,
+          direction: Direction.DEBIT,
+          amount: parsedAmount,
+          currency: foundSourceWallet.currency,
+          transaction_id: transactionResult.id,
+        },
+      });
+
+      const targetLedgerEntryResult = await tx.ledgerEntries.create({
+        data: {
+          wallet_id: foundTargetWallet.id,
+          direction: Direction.CREDIT,
+          amount: parsedAmount,
+          currency: foundTargetWallet.currency,
+          transaction_id: transactionResult.id,
+        },
+      });
+
+      return {
+        sourceWalletResult,
+        targetWalletResult,
+        transactionResult,
+        sourceLedgerEntryResult,
+        targetLedgerEntryResult,
+      };
+    });
+
+    return { message: 'Transfer successful', result };
   }
 }

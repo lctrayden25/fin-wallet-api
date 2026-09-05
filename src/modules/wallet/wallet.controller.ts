@@ -13,11 +13,14 @@ import { CreateWalletDto } from './dto/createWallet.dto';
 import type { Request } from 'express';
 import { DepositToWalletDto } from './dto/depositToWallet.dto';
 import { WithdrawFromWalletDto } from './dto/withdrawFromWallet.dto';
+import { CreateTransferDto } from './dto/createTransfer.dto';
 
 @Controller('wallet')
 @UseGuards(AuthGuard) // this guard is applied to all routes in this controller
 export class WalletController {
-  constructor(private readonly walletService: WalletService) {}
+  constructor(private readonly walletService: WalletService) {
+    console.log('WalletController constructor');
+  }
 
   @Get('/user/:userId')
   async getWalletByUserId(
@@ -53,5 +56,14 @@ export class WalletController {
     @Req() req: Request,
   ) {
     return await this.walletService.withdrawFromWallet(id, body, req);
+  }
+
+  @Post('/:id/transfer')
+  async createTransfer(
+    @Param('id') id: string,
+    @Body() body: CreateTransferDto,
+    @Req() req: Request,
+  ) {
+    return await this.walletService.createTransfer(id, body, req);
   }
 }
