@@ -8,11 +8,15 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { WalletModule } from './modules/wallet/wallet.module';
+import { IdempotencyModule } from './modules/idempotency/idempotency.module';
 
 @Module({
   imports: [
     PrismaModule,
     AuthModule,
+    IdempotencyModule,
+    WalletModule,
+
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot({
       throttlers: [
@@ -22,7 +26,6 @@ import { WalletModule } from './modules/wallet/wallet.module';
         },
       ],
     }),
-    WalletModule,
   ],
   controllers: [AppController],
   providers: [

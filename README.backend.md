@@ -14,7 +14,7 @@
 | -------------- | ----------------------------------------------- |
 | 帳務算錯       | 金額只用 `Decimal` / `Numeric`，不用 JS 浮點數  |
 | 轉帳一半成功   | 扣款與入帳在同一個 DB transaction，失敗全部回滾 |
-| 連點兩次扣兩次 | 持久化 `Idempotency-Key`，相同請求只會執行一次  |
+| 連點兩次扣兩次 | 持久化 `X-Idempotency-Key`，相同請求只會執行一次  |
 | 餘額不夠卻超賣 | 併發 10 筆、餘額只夠 1 筆時，只會成功 1 筆      |
 | 跨境匯率漂移   | 先鎖定 quote，再依該匯率非同步執行              |
 | 出事無法追查   | 不可變流水帳 + 結構化交易 log                   |
@@ -81,7 +81,7 @@
 跨境、需呼叫外部匯率 / 需重試
   → 先建立 PENDING 交易與匯率 quote
   → 丟進 BullMQ
-  → Worker 依 quote 執行，失敗重試，全程走同一個 Idempotency-Key
+  → Worker 依 quote 執行，失敗重試，全程走同一個 X-Idempotency-Key
 
 分散式鎖 Redlock
   → 本專案不做為主路徑
@@ -212,11 +212,11 @@ erDiagram
 
 #### Schema: `IdempotencyKeys`
 
-金融冪等必須進資料庫，不能只放 Redis。寫入類 API（儲值、提領、轉帳）帶 `Idempotency-Key` header，先插入本表再執行業務。
+金融冪等必須進資料庫，不能只放 Redis。寫入類 API（儲值、提領、轉帳）帶 `X-Idempotency-Key` header，先插入本表再執行業務。
 
 | 欄位 | 型別 | 約束 | 用途 |
 | ---- | ---- | ---- | ---- |
-| `key` | UUID | 複合 PK 的一部分 | request header `Idempotency-Key`，由 **client 產生**，不可用 DB `@default` |
+| `key` | UUID | 複合 PK 的一部分 | request header `X-Idempotency-Key`，由 **client 產生**，不可用 DB `@default` |
 | `user_id` | UUID | 複合 PK 的一部分；FK → `users.id` | 冪等範圍限於該使用者 |
 | `request_hash` | VARCHAR(64) | | 請求 payload 的 hash。同一 key 換 payload 回 `409 CONFLICT` |
 | `response_code` | INT NULL | | 完成後存當初的 HTTP status，重放時沿用 |
@@ -288,7 +288,7 @@ ledger_entries:
 所有寫入類轉帳 / 儲值 / 提領都要帶：
 
 ```http
-Idempotency-Key: <client-generated-uuid>
+X-Idempotency-Key: <client-generated-uuid>
 Authorization: Bearer <jwt>
 ```
 
@@ -381,7 +381,7 @@ sequenceDiagram
   participant C as Client
   participant API as NestJS
   participant DB as PostgreSQL
-  C->>API: POST /transfers + Idempotency-Key
+  C->>API: POST /transfers + X-Idempotency-Key
   API->>DB: INSERT idempotency_keys (PROCESSING)
   alt key 已存在且 payload 相同
     API-->>C: 回先前結果或 202
@@ -462,7 +462,7 @@ sequenceDiagram
 
 - Postman / Swagger 能完整走：註冊 → 開兩個錢包 → 儲值 → 轉帳 → 雙方餘額正確
 - 故意在 transaction 中間丟錯，資料庫沒有殘留半邊分錄
-- 同一 `Idempotency-Key` 連打兩次，只扣一次錢
+- 同一 `X-Idempotency-Key` 連打兩次，只扣一次錢
 
 ---
 
@@ -524,7 +524,7 @@ sequenceDiagram
 
 其他整合案例：
 
-- 同一 Idempotency-Key 並行打兩次，只成功一次
+- 同一 X-Idempotency-Key 並行打兩次，只成功一次
 - 轉帳中途失敗，ledger 筆數為 0
 - 跨境 worker 重試，ledger 仍只有一組
 
@@ -597,7 +597,7 @@ finwallet-api/
 
 ### 30 秒
 
-我做了一個虛擬錢包 API。同幣種轉帳用 Postgres 行鎖保證扣款與入帳同進同退；所有請求帶 Idempotency-Key 寫進資料庫，避免重複扣款。餘額是快取，真正的帳本是不可變雙分錄。
+我做了一個虛擬錢包 API。同幣種轉帳用 Postgres 行鎖保證扣款與入帳同進同退；所有請求帶 X-Idempotency-Key 寫進資料庫，避免重複扣款。餘額是快取，真正的帳本是不可變雙分錄。
 
 ### 常被追問
 
