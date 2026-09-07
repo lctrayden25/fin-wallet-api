@@ -13,5 +13,5 @@ export class CompleteKeyDto {
 
   @IsString()
   @IsNotEmpty()
-  responseBody: string;
+  responseBody: unknown;
 }

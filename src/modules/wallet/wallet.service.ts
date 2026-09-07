@@ -152,16 +152,14 @@ export class WalletService {
       });
     }
 
-    const claimed = await this.idempotencyService.claimKey(req);
-
-    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return claimed;
-    }
-
     const foundWallet = await this.getWalletById(id, req);
 
     if (!foundWallet) {
-      throw new NotFoundException('Wallet not found');
+      throw new NotFoundException({
+        apiCode: ApiCode.WALLET_NOT_FOUND,
+        message: 'Wallet not found',
+        requestId: req.requestId,
+      });
     }
 
     const { amount } = body;
@@ -173,6 +171,15 @@ export class WalletService {
         message: 'Invalid amount',
         requestId: req.requestId,
       });
+    }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      const stored = claimed.response_body;
+      const parsed: unknown =
+        typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
+      return parsed;
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -225,7 +232,7 @@ export class WalletService {
 
     await this.idempotencyService.completeKey(req, {
       key: claimed.key,
-      responseBody: JSON.stringify(payload),
+      responseBody: payload,
     });
 
     return payload;
@@ -253,12 +260,6 @@ export class WalletService {
       });
     }
 
-    const claimed = await this.idempotencyService.claimKey(req);
-
-    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return claimed;
-    }
-
     const { amount } = body;
     const parsedAmount = new Decimal(amount);
 
@@ -268,6 +269,15 @@ export class WalletService {
         message: 'Invalid amount',
         requestId: req.requestId,
       });
+    }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      const stored = claimed.response_body;
+      const parsed: unknown =
+        typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
+      return parsed;
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -319,7 +329,7 @@ export class WalletService {
 
     await this.idempotencyService.completeKey(req, {
       key: claimed.key,
-      responseBody: JSON.stringify(payload),
+      responseBody: payload,
     });
 
     return payload;
@@ -379,12 +389,6 @@ export class WalletService {
       });
     }
 
-    const claimed = await this.idempotencyService.claimKey(req);
-
-    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return claimed;
-    }
-
     const parsedAmount = new Decimal(amount);
 
     if (parsedAmount.lte(0) || parsedAmount.isNaN()) {
@@ -393,6 +397,15 @@ export class WalletService {
         message: 'Invalid amount',
         requestId: req.requestId,
       });
+    }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      const stored = claimed.response_body;
+      const parsed: unknown =
+        typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
+      return parsed;
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -423,6 +436,7 @@ export class WalletService {
             source_wallet_id: foundSourceWallet.id,
             target_wallet_id: foundTargetWallet.id,
             status: TransactionStatus.FAILED,
+            failure_reason: 'Insufficient balance',
           },
         });
 
@@ -503,11 +517,19 @@ export class WalletService {
       });
     }
 
-    const payload = { message: 'Transfer successful', result };
+    const payload = {
+      id: result.transactionResult.id,
+      sourceWalletId: id,
+      targetWalletId: targetWalletId,
+      status: TransactionStatus.SUCCEEDED,
+      amount: parsedAmount.toString(),
+      currency: foundSourceWallet.currency,
+      requestId: req.requestId,
+    };
 
     await this.idempotencyService.completeKey(req, {
       key: claimed.key,
-      responseBody: JSON.stringify(payload),
+      responseBody: payload,
     });
 
     return payload;
