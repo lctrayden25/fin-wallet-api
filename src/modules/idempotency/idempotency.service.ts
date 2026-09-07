@@ -12,6 +12,7 @@ import { createHash } from 'crypto';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compiler-edge';
 import { IdempotencyKeyStatus } from 'generated/prisma/enums';
 import { CompleteKeyDto } from './dto/completeKey.dto';
+import { IDEMPOTENCY_KEY_HEADER } from 'src/common/utils/constants';
 
 @Injectable()
 export class IdempotencyService {
@@ -26,7 +27,7 @@ export class IdempotencyService {
   }
 
   async claimKey(req: Request) {
-    const key = req.headers['x-idempotency-key'] as string;
+    const key = req.headers[IDEMPOTENCY_KEY_HEADER] as string;
     const user = req.user;
 
     if (!user) {
@@ -75,7 +76,6 @@ export class IdempotencyService {
           throw new ConflictException('Idempotency key is still processing');
         }
 
-        console.log('Idempotency key already exists');
         return existing;
       }
       throw error;
@@ -90,7 +90,7 @@ export class IdempotencyService {
         'You are unauthorized to complete this key',
       );
     }
-    const toUpdate = await this.prisma.idempotencyKeys.update({
+    const updated = await this.prisma.idempotencyKeys.update({
       where: {
         user_id_key: {
           user_id: userId,
@@ -99,11 +99,11 @@ export class IdempotencyService {
       },
       data: {
         status: IdempotencyKeyStatus.COMPLETED,
-        response_code: Number(responseCode),
+        ...(responseCode && { response_code: Number(responseCode) }),
         response_body: JSON.stringify(responseBody),
       },
     });
 
-    return toUpdate;
+    return updated;
   }
 }

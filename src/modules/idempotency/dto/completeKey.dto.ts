@@ -1,16 +1,15 @@
 import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
 
 export class CompleteKeyDto {
-  // @IsString()
-  // @IsNotEmpty()
-  // userId: string;
+  @IsString()
+  userId?: string | undefined;
 
   @IsString()
   @IsNotEmpty()
   key: string;
 
   @IsNumber()
-  responseCode: number;
+  responseCode?: number;
 
   @IsString()
   @IsNotEmpty()

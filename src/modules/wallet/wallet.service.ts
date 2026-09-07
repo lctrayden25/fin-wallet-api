@@ -10,6 +10,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateWalletDto } from './dto/createWallet.dto';
 import {
   Direction,
+  IdempotencyKeyStatus,
   Prisma,
   TransactionStatus,
   TransactionType,
@@ -20,10 +21,14 @@ import { DepositToWalletDto } from './dto/depositToWallet.dto';
 import Decimal from 'decimal.js';
 import { WithdrawFromWalletDto } from './dto/withdrawFromWallet.dto';
 import { CreateTransferDto } from './dto/createTransfer.dto';
+import { IdempotencyService } from '../idempotency/idempotency.service';
 
 @Injectable()
 export class WalletService {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly idempotencyService: IdempotencyService,
+  ) {
     console.log('WalletService constructor');
   }
 
@@ -238,6 +243,12 @@ export class WalletService {
   async createTransfer(id: string, body: CreateTransferDto, req: Request) {
     const { amount, targetWalletId } = body;
 
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      return claimed.response_body;
+    }
+
     if (!req.user?.id) {
       throw new UnauthorizedException(
         'You are not authorized to transfer between wallets',
@@ -362,6 +373,13 @@ export class WalletService {
       };
     });
 
-    return { message: 'Transfer successful', result };
+    const payload = { message: 'Transfer successful', result };
+
+    await this.idempotencyService.completeKey(req, {
+      key: claimed.key,
+      responseBody: JSON.stringify(payload),
+    });
+
+    return payload;
   }
 }
