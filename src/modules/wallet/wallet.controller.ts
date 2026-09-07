@@ -22,6 +22,13 @@ export class WalletController {
     console.log('WalletController constructor');
   }
 
+  // get my wallets
+  @Get()
+  async getMyWallets(@Req() req: Request) {
+    return await this.walletService.getMyWallets(req);
+  }
+
+  // get specific users wallets
   @Get('/user/:userId')
   async getWalletByUserId(
     @Param('userId') userId: string,
@@ -30,6 +37,7 @@ export class WalletController {
     return await this.walletService.getWalletsByUserId(userId, req);
   }
 
+  // get specific wallet
   @Get('/:id')
   async getWalletById(@Param('id') id: string, @Req() req: Request) {
     return await this.walletService.getWalletById(id, req);
@@ -40,7 +48,7 @@ export class WalletController {
     return await this.walletService.createWallet(body, req);
   }
 
-  @Post('/:id/deposit')
+  @Post('/:id/deposits')
   async depositToWallet(
     @Param('id') id: string,
     @Body() body: DepositToWalletDto,
@@ -49,7 +57,7 @@ export class WalletController {
     return await this.walletService.depositToWallet(id, body, req);
   }
 
-  @Post('/:id/withdraw')
+  @Post('/:id/withdrawals')
   async withdrawFromWallet(
     @Param('id') id: string,
     @Body() body: WithdrawFromWalletDto,
@@ -58,7 +66,7 @@ export class WalletController {
     return await this.walletService.withdrawFromWallet(id, body, req);
   }
 
-  @Post('/:id/transfer')
+  @Post('/:id/transfers')
   async createTransfer(
     @Param('id') id: string,
     @Body() body: CreateTransferDto,

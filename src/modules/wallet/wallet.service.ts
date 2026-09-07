@@ -33,6 +33,25 @@ export class WalletService {
     console.log('WalletService constructor');
   }
 
+  async getMyWallets(req: Request) {
+    const user = req.user;
+    if (!user?.id) {
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to access this resource',
+        requestId: req.requestId,
+      });
+    }
+
+    const wallets = await this.prisma.wallets.findMany({
+      where: {
+        user_id: user.id,
+      },
+    });
+
+    return wallets;
+  }
+
   async getWalletsByUserId(userId: string, req: Request) {
     if (req.user?.id !== userId) {
       throw new UnauthorizedException({

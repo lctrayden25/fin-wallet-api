@@ -297,12 +297,13 @@ Authorization: Bearer <jwt>
 | `POST` | `/auth/register`           | 註冊               | 2    |
 | `POST` | `/auth/login`              | 登入，回 JWT       | 2    |
 | `GET`  | `/me`                      | 當前使用者         | 2    |
-| `POST` | `/wallets`                 | 開指定幣別錢包     | 3    |
-| `GET`  | `/wallets`                 | 我的錢包列表       | 3    |
-| `GET`  | `/wallets/:id`             | 單一錢包 + 餘額    | 3    |
-| `POST` | `/wallets/:id/deposits`    | 虛擬儲值           | 3    |
-| `POST` | `/wallets/:id/withdrawals` | 虛擬提領           | 3    |
-| `POST` | `/transfers`               | 同幣種轉帳         | 3    |
+| `POST` | `/wallet`                 | 開指定幣別錢包     | 3    |
+| `GET`  | `/wallet`                 | 我的所有錢包列表       | 3    |
+| `GET`  | `/wallet/user/:userId`    | 指定用戶錢包       |3 |
+| `GET`  | `/wallet/:id`             | 單一錢包 + 餘額    | 3    |
+| `POST` | `/wallet/:id/deposits`    | 虛擬儲值           | 3    |
+| `POST` | `/wallet/:id/withdrawals` | 虛擬提領           | 3    |
+| `POST` | `/wallet/:id/transfers`    | 同幣種轉帳         | 3    |
 | `GET`  | `/transactions/:id`        | 查交易狀態         | 3    |
 | `GET`  | `/fx/quote`                | 鎖定匯率 quote     | 4    |
 | `POST` | `/fx/transfers`            | 跨境轉帳（入佇列） | 4    |
@@ -312,7 +313,6 @@ Authorization: Bearer <jwt>
 
 ```json
 {
-  "sourceWalletId": "uuid",
   "targetWalletId": "uuid",
   "amount": "100.00"
 }
