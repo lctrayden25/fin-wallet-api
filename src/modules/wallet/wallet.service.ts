@@ -448,12 +448,11 @@ export class WalletService {
       });
 
       if (targetWalletResult.count !== 1) {
-        return {
-          failed: true,
+        throw new BadRequestException({
           apiCode: ApiCode.WALLET_INVALID_TRANSFER,
           message: 'You cannot transfer money to this wallet',
           requestId: req.requestId,
-        };
+        });
       }
 
       const transactionResult = await tx.transactions.create({
