@@ -244,12 +244,6 @@ export class WalletService {
       });
     }
 
-    const claimed = await this.idempotencyService.claimKey(req);
-
-    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return claimed;
-    }
-
     const foundWallet = await this.getWalletById(id, req);
     if (!foundWallet) {
       throw new NotFoundException({
@@ -257,6 +251,12 @@ export class WalletService {
         message: 'Wallet not found',
         requestId: req.requestId,
       });
+    }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      return claimed;
     }
 
     const { amount } = body;
@@ -328,12 +328,6 @@ export class WalletService {
   async createTransfer(id: string, body: CreateTransferDto, req: Request) {
     const { amount, targetWalletId } = body;
 
-    const claimed = await this.idempotencyService.claimKey(req);
-
-    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return claimed;
-    }
-
     if (!req.user?.id) {
       throw new UnauthorizedException({
         apiCode: ApiCode.AUTH_UNAUTHORIZED,
@@ -368,12 +362,27 @@ export class WalletService {
         currency: true,
       },
     });
+
     if (!foundTargetWallet || !foundTargetWallet.id) {
       throw new NotFoundException({
         apiCode: ApiCode.WALLET_INVALID_TRANSFER,
         message: 'You cannot transfer money to this wallet',
         requestId: req.requestId,
       });
+    }
+
+    if (foundSourceWallet.currency !== foundTargetWallet.currency) {
+      throw new BadRequestException({
+        apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+        message: 'You cannot transfer money to a different currency',
+        requestId: req.requestId,
+      });
+    }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      return claimed;
     }
 
     const parsedAmount = new Decimal(amount);
@@ -387,14 +396,6 @@ export class WalletService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      if (foundSourceWallet.currency !== foundTargetWallet.currency) {
-        throw new BadRequestException({
-          apiCode: ApiCode.WALLET_INVALID_TRANSFER,
-          message: 'You cannot transfer money to a different currency',
-          requestId: req.requestId,
-        });
-      }
-
       await tx.$queryRaw`SELECT id from "Wallets" where id  IN (${id}, ${targetWalletId}) ORDER BY id FOR UPDATE`;
 
       const sourceWalletResult = await tx.wallets.updateMany({
@@ -414,11 +415,23 @@ export class WalletService {
       });
 
       if (sourceWalletResult.count !== 1) {
-        throw new BadRequestException({
-          apiCode: ApiCode.WALLET_INVALID_TRANSFER,
-          message: 'You cannot transfer money from this wallet',
-          requestId: req.requestId,
+        await tx.transactions.create({
+          data: {
+            type: TransactionType.TRANSFER,
+            amount: parsedAmount,
+            fee_amount: new Decimal('0'),
+            source_wallet_id: foundSourceWallet.id,
+            target_wallet_id: foundTargetWallet.id,
+            status: TransactionStatus.FAILED,
+          },
         });
+
+        return {
+          failed: true,
+          apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+          message: 'Failed to transfer money from this wallet',
+          requestId: req.requestId,
+        };
       }
 
       const targetWalletResult = await tx.wallets.updateMany({
@@ -435,11 +448,12 @@ export class WalletService {
       });
 
       if (targetWalletResult.count !== 1) {
-        throw new BadRequestException({
+        return {
+          failed: true,
           apiCode: ApiCode.WALLET_INVALID_TRANSFER,
           message: 'You cannot transfer money to this wallet',
           requestId: req.requestId,
-        });
+        };
       }
 
       const transactionResult = await tx.transactions.create({
@@ -481,6 +495,14 @@ export class WalletService {
         targetLedgerEntryResult,
       };
     });
+
+    if ('failed' in result) {
+      throw new BadRequestException({
+        apiCode: result.apiCode,
+        message: result.message,
+        requestId: result.requestId,
+      });
+    }
 
     const payload = { message: 'Transfer successful', result };
 
