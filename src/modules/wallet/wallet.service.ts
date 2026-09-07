@@ -22,6 +22,7 @@ import Decimal from 'decimal.js';
 import { WithdrawFromWalletDto } from './dto/withdrawFromWallet.dto';
 import { CreateTransferDto } from './dto/createTransfer.dto';
 import { IdempotencyService } from '../idempotency/idempotency.service';
+import { ApiCode } from 'src/common/utils/apiCode';
 
 @Injectable()
 export class WalletService {
@@ -34,9 +35,11 @@ export class WalletService {
 
   async getWalletsByUserId(userId: string, req: Request) {
     if (req.user?.id !== userId) {
-      throw new UnauthorizedException(
-        'You are not authorized to view wallets for this user',
-      );
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to view wallets for this user',
+        requestId: req.requestId,
+      });
     }
 
     return await this.prisma.wallets.findMany({
@@ -48,9 +51,11 @@ export class WalletService {
 
   async getWalletById(id: string, req: Request) {
     if (!req.user?.id) {
-      throw new ForbiddenException(
-        'You are not authorized to access this resource',
-      );
+      throw new ForbiddenException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to access this resource',
+        requestId: req.requestId,
+      });
     }
 
     const wallet = await this.prisma.wallets.findUnique({
@@ -60,7 +65,11 @@ export class WalletService {
     });
 
     if (!wallet || wallet.user_id !== req.user.id) {
-      throw new NotFoundException('Wallet not found');
+      throw new NotFoundException({
+        apiCode: ApiCode.WALLET_NOT_FOUND,
+        message: 'Wallet not found',
+        requestId: req.requestId,
+      });
     }
 
     return wallet;
@@ -71,9 +80,11 @@ export class WalletService {
 
     const loggedInUser = req.user;
     if (!loggedInUser?.id) {
-      throw new UnauthorizedException(
-        'You are not authorized to create a wallet for this user',
-      );
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to create a wallet for this user',
+        requestId: req.requestId,
+      });
     }
 
     const findExistingWalletWithCurrency = await this.prisma.wallets.findUnique(
@@ -88,7 +99,11 @@ export class WalletService {
     );
 
     if (findExistingWalletWithCurrency) {
-      throw new ConflictException('Wallet with this currency already exists');
+      throw new ConflictException({
+        apiCode: ApiCode.WALLET_CURRENCY_ALREADY_EXISTS,
+        message: 'Wallet with this currency already exists',
+        requestId: req.requestId,
+      });
     }
 
     const newWalletData: Prisma.WalletsCreateInput = {
@@ -111,9 +126,17 @@ export class WalletService {
 
   async depositToWallet(id: string, body: DepositToWalletDto, req: Request) {
     if (!req.user?.id) {
-      throw new UnauthorizedException(
-        'You are not authorized to deposit to this wallet',
-      );
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to deposit to this wallet',
+        requestId: req.requestId,
+      });
+    }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      return claimed;
     }
 
     const foundWallet = await this.getWalletById(id, req);
@@ -169,7 +192,14 @@ export class WalletService {
       return { walletResult, transactionResult, ledgerEntryResult };
     });
 
-    return { message: 'Deposit successful', result };
+    const payload = { message: 'Deposit successful', result };
+
+    await this.idempotencyService.completeKey(req, {
+      key: claimed.key,
+      responseBody: JSON.stringify(payload),
+    });
+
+    return payload;
   }
 
   async withdrawFromWallet(
@@ -178,10 +208,19 @@ export class WalletService {
     req: Request,
   ) {
     if (!req.user?.id) {
-      throw new UnauthorizedException(
-        'You are not authorized to withdraw from this wallet',
-      );
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to withdraw from this wallet',
+        requestId: req.requestId,
+      });
     }
+
+    const claimed = await this.idempotencyService.claimKey(req);
+
+    if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
+      return claimed;
+    }
+
     const foundWallet = await this.getWalletById(id, req);
     if (!foundWallet) {
       throw new NotFoundException('Wallet not found');
@@ -237,7 +276,14 @@ export class WalletService {
       return { walletResult, transactionResult, ledgerEntryResult };
     });
 
-    return { message: 'Withdrawal successful', result };
+    const payload = { message: 'Withdrawal successful', result };
+
+    await this.idempotencyService.completeKey(req, {
+      key: claimed.key,
+      responseBody: JSON.stringify(payload),
+    });
+
+    return payload;
   }
 
   async createTransfer(id: string, body: CreateTransferDto, req: Request) {
@@ -246,13 +292,15 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return claimed.response_body;
+      return claimed;
     }
 
     if (!req.user?.id) {
-      throw new UnauthorizedException(
-        'You are not authorized to transfer between wallets',
-      );
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to transfer money',
+        requestId: req.requestId,
+      });
     }
 
     if (id === targetWalletId) {

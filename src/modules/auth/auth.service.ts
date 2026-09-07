@@ -10,6 +10,8 @@ import { hash, verify } from 'argon2';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compiler-edge';
 import { LoginDto, LoginResponseDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
+import { ApiCode } from 'src/common/utils/apiCode';
+import { Request } from 'express';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -22,7 +24,7 @@ export class AuthService implements OnModuleInit {
     console.log('AuthService initialized');
   }
 
-  async register(registerInput: RegisterDto) {
+  async register(registerInput: RegisterDto, req: Request) {
     const { email, password } = registerInput;
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -33,7 +35,11 @@ export class AuthService implements OnModuleInit {
     });
 
     if (isExistedUser) {
-      throw new ConflictException('User already exists');
+      throw new ConflictException({
+        apiCode: ApiCode.AUTH_USER_ALREADY_EXISTS,
+        message: 'User already exists',
+        requestId: req.requestId,
+      });
     }
 
     const hashedPassword = await hash(password);
@@ -54,14 +60,18 @@ export class AuthService implements OnModuleInit {
     } catch (error) {
       if (error instanceof PrismaClientKnownRequestError) {
         if (error.code === 'P2002') {
-          throw new ConflictException('User already exists');
+          throw new ConflictException({
+            apiCode: ApiCode.AUTH_USER_ALREADY_EXISTS,
+            message: 'User already exists',
+            requestId: req.requestId,
+          });
         }
       }
       throw error;
     }
   }
 
-  async login(loginInput: LoginDto): Promise<LoginResponseDto> {
+  async login(loginInput: LoginDto, req: Request): Promise<LoginResponseDto> {
     const { email, password } = loginInput;
     const normalizedEmail = email.trim().toLowerCase();
     const foundUser = await this.prisma.users.findUnique({
@@ -76,12 +86,20 @@ export class AuthService implements OnModuleInit {
     });
 
     if (!foundUser) {
-      throw new UnauthorizedException('INVALID_CREDENTIALS');
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_INVALID_CREDENTIALS,
+        message: 'Invalid credentials',
+        requestId: req.requestId,
+      });
     }
 
     const isPasswordValid = await verify(foundUser?.password_hash, password);
     if (!isPasswordValid) {
-      throw new UnauthorizedException('INVALID_CREDENTIALS');
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_INVALID_CREDENTIALS,
+        message: 'Invalid credentials',
+        requestId: req.requestId,
+      });
     }
 
     const payload = { sub: foundUser.id, email: foundUser.email };

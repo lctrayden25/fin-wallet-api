@@ -13,6 +13,7 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compi
 import { IdempotencyKeyStatus } from 'generated/prisma/enums';
 import { CompleteKeyDto } from './dto/completeKey.dto';
 import { IDEMPOTENCY_KEY_HEADER } from 'src/common/utils/constants';
+import { ApiCode } from 'src/common/utils/apiCode';
 
 @Injectable()
 export class IdempotencyService {
@@ -35,7 +36,11 @@ export class IdempotencyService {
     }
 
     if (typeof key !== 'string' || !isUUID(key)) {
-      throw new BadRequestException('Invalid idempotency key');
+      throw new BadRequestException({
+        apiCode: ApiCode.IDEMPOTENCY_KEY_INVALID,
+        message: 'Invalid idempotency key',
+        requestId: req.requestId,
+      });
     }
 
     const requestHashed = this.hashPayload(req.body);
@@ -65,15 +70,31 @@ export class IdempotencyService {
         });
 
         if (!existing) {
-          throw new BadRequestException('Idempotency key not found');
+          throw new BadRequestException({
+            apiCode: ApiCode.IDEMPOTENCY_KEY_NOT_FOUND,
+            message: 'Idempotency key not found',
+            requestId: req.requestId,
+          });
         }
 
         if (existing.request_hash !== requestHashed) {
-          throw new ConflictException('Idempotency key payload mismatch');
+          throw new ConflictException({
+            apiCode: ApiCode.IDEMPOTENCY_KEY_PAYLOAD_MISMATCH,
+            message: 'Idempotency key payload mismatch',
+            status: existing.status,
+            key: existing.key,
+            requestId: req.requestId,
+          });
         }
 
         if (existing.status === IdempotencyKeyStatus.PROCESSING) {
-          throw new ConflictException('Idempotency key is still processing');
+          throw new ConflictException({
+            apiCode: ApiCode.IDEMPOTENCY_KEY_PROCESSING,
+            message: 'Idempotency key is still processing',
+            status: existing.status,
+            key: existing.key,
+            requestId: req.requestId,
+          });
         }
 
         return existing;
@@ -86,9 +107,11 @@ export class IdempotencyService {
     const { key, responseCode, responseBody } = body;
     const userId = req?.user?.id as string;
     if (!userId) {
-      throw new UnauthorizedException(
-        'You are unauthorized to complete this key',
-      );
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are unauthorized to complete this key',
+        requestId: req.requestId,
+      });
     }
     const updated = await this.prisma.idempotencyKeys.update({
       where: {

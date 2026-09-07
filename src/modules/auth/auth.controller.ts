@@ -12,6 +12,7 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto, LoginResponseDto } from './dto/login.dto';
 import { AuthGuard } from './auth.guard';
+import type { Request } from 'express';
 
 @Controller('auth')
 export class AuthController {
@@ -19,14 +20,17 @@ export class AuthController {
 
   @HttpCode(HttpStatus.CREATED)
   @Post('register')
-  async register(@Body() body: RegisterDto) {
-    return await this.authService.register(body);
+  async register(@Body() body: RegisterDto, @Req() req: Request) {
+    return await this.authService.register(body, req);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
-  async login(@Body() body: LoginDto): Promise<LoginResponseDto> {
-    return await this.authService.login(body);
+  async login(
+    @Body() body: LoginDto,
+    @Req() req: Request,
+  ): Promise<LoginResponseDto> {
+    return await this.authService.login(body, req);
   }
 
   @UseGuards(AuthGuard)
