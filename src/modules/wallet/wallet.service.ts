@@ -149,10 +149,16 @@ export class WalletService {
     const parsedAmount = new Decimal(amount);
 
     if (parsedAmount.lte(0) || parsedAmount.isNaN()) {
-      throw new BadRequestException('Invalid amount');
+      throw new BadRequestException({
+        apiCode: ApiCode.WALLET_INVALID_AMOUNT,
+        message: 'Invalid amount',
+        requestId: req.requestId,
+      });
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id from "Wallets" WHERE id = ${foundWallet.id} FOR UPDATE`;
+
       const walletResult = await tx.wallets.updateMany({
         where: {
           id: foundWallet.id,
@@ -166,7 +172,11 @@ export class WalletService {
       });
 
       if (walletResult.count !== 1) {
-        throw new BadRequestException('Failed to update wallet balance');
+        throw new BadRequestException({
+          apiCode: ApiCode.WALLET_FAILED_TO_UPDATE_BALANCE,
+          message: 'Failed to update wallet balance',
+          requestId: req.requestId,
+        });
       }
 
       const transactionResult = await tx.transactions.create({
@@ -223,17 +233,27 @@ export class WalletService {
 
     const foundWallet = await this.getWalletById(id, req);
     if (!foundWallet) {
-      throw new NotFoundException('Wallet not found');
+      throw new NotFoundException({
+        apiCode: ApiCode.WALLET_NOT_FOUND,
+        message: 'Wallet not found',
+        requestId: req.requestId,
+      });
     }
 
     const { amount } = body;
     const parsedAmount = new Decimal(amount);
 
     if (parsedAmount.lte(0) || parsedAmount.isNaN()) {
-      throw new BadRequestException('Invalid amount');
+      throw new BadRequestException({
+        apiCode: ApiCode.WALLET_INVALID_AMOUNT,
+        message: 'Invalid amount',
+        requestId: req.requestId,
+      });
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id from "Wallets" WHERE id = ${foundWallet.id} FOR UPDATE`;
+
       const walletResult = await tx.wallets.updateMany({
         where: {
           id: foundWallet.id,
@@ -304,12 +324,20 @@ export class WalletService {
     }
 
     if (id === targetWalletId) {
-      throw new BadRequestException('You cannot transfer to the same wallet');
+      throw new BadRequestException({
+        apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+        message: 'You cannot transfer to the same wallet',
+        requestId: req.requestId,
+      });
     }
 
     const foundSourceWallet = await this.getWalletById(id, req);
     if (!foundSourceWallet) {
-      throw new NotFoundException('You cannot transfer money from this wallet');
+      throw new NotFoundException({
+        apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+        message: 'You cannot transfer money from this wallet',
+        requestId: req.requestId,
+      });
     }
 
     const foundTargetWallet = await this.prisma.wallets.findUnique({
@@ -322,20 +350,30 @@ export class WalletService {
       },
     });
     if (!foundTargetWallet || !foundTargetWallet.id) {
-      throw new NotFoundException('You cannot transfer money to this wallet');
+      throw new NotFoundException({
+        apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+        message: 'You cannot transfer money to this wallet',
+        requestId: req.requestId,
+      });
     }
 
     const parsedAmount = new Decimal(amount);
 
     if (parsedAmount.lte(0) || parsedAmount.isNaN()) {
-      throw new BadRequestException('Invalid amount');
+      throw new BadRequestException({
+        apiCode: ApiCode.WALLET_INVALID_AMOUNT,
+        message: 'Invalid amount',
+        requestId: req.requestId,
+      });
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
       if (foundSourceWallet.currency !== foundTargetWallet.currency) {
-        throw new BadRequestException(
-          'You cannot transfer money to a different currency',
-        );
+        throw new BadRequestException({
+          apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+          message: 'You cannot transfer money to a different currency',
+          requestId: req.requestId,
+        });
       }
 
       await tx.$queryRaw`SELECT id from "Wallets" where id  IN (${id}, ${targetWalletId}) ORDER BY id FOR UPDATE`;
@@ -357,9 +395,11 @@ export class WalletService {
       });
 
       if (sourceWalletResult.count !== 1) {
-        throw new BadRequestException(
-          'You cannot transfer money from this wallet',
-        );
+        throw new BadRequestException({
+          apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+          message: 'You cannot transfer money from this wallet',
+          requestId: req.requestId,
+        });
       }
 
       const targetWalletResult = await tx.wallets.updateMany({
@@ -376,9 +416,11 @@ export class WalletService {
       });
 
       if (targetWalletResult.count !== 1) {
-        throw new BadRequestException(
-          'You cannot transfer money to this wallet',
-        );
+        throw new BadRequestException({
+          apiCode: ApiCode.WALLET_INVALID_TRANSFER,
+          message: 'You cannot transfer money to this wallet',
+          requestId: req.requestId,
+        });
       }
 
       const transactionResult = await tx.transactions.create({
