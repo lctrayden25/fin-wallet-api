@@ -14,6 +14,7 @@ import { IdempotencyKeyStatus } from 'generated/prisma/enums';
 import { CompleteKeyDto } from './dto/completeKey.dto';
 import { IDEMPOTENCY_KEY_HEADER } from 'src/common/utils/constants';
 import { ApiCode } from 'src/common/utils/apiCode';
+import { Prisma } from 'generated/prisma/client';
 
 @Injectable()
 export class IdempotencyService {
@@ -21,7 +22,11 @@ export class IdempotencyService {
     console.log('IdempotencyService constructor');
   }
 
-  hashPayload(payload: unknown): string {
+  hashPayload(payload: {
+    body: unknown;
+    method: string;
+    path: string;
+  }): string {
     return createHash('sha256')
       .update(JSON.stringify(payload ?? {}))
       .digest('hex');
@@ -43,7 +48,11 @@ export class IdempotencyService {
       });
     }
 
-    const requestHashed = this.hashPayload(req.body);
+    const requestHashed = this.hashPayload({
+      body: req.body,
+      method: req.method,
+      path: req.path,
+    });
 
     try {
       const created = await this.prisma.idempotencyKeys.create({
@@ -103,7 +112,11 @@ export class IdempotencyService {
     }
   }
 
-  async completeKey(req: Request, body: CompleteKeyDto) {
+  async completeKey(
+    req: Request,
+    body: CompleteKeyDto,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
     const { key, responseCode, responseBody } = body;
     const userId = req?.user?.id as string;
     if (!userId) {
@@ -113,7 +126,7 @@ export class IdempotencyService {
         requestId: req.requestId,
       });
     }
-    const updated = await this.prisma.idempotencyKeys.update({
+    const updated = await db.idempotencyKeys.update({
       where: {
         user_id_key: {
           user_id: userId,

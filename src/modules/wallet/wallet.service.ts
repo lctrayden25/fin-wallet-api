@@ -366,6 +366,8 @@ export class WalletService {
     const foundTargetWallet = await this.prisma.wallets.findUnique({
       where: {
         id: targetWalletId,
+        status: WalletStatus.ACTIVE,
+        currency: foundSourceWallet.currency,
       },
       select: {
         id: true,
@@ -405,6 +407,20 @@ export class WalletService {
       const stored = claimed.response_body;
       const parsed: unknown =
         typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
+
+      if (
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        'apiCode' in parsed
+      ) {
+        throw new BadRequestException(parsed);
+      }
+
+      // const _parsed = {
+      //   ...(parsed as Record<string, unknown>),
+      //   isUpdated: true,
+      // } as unknown;
+      // return _parsed;
       return parsed;
     }
 
@@ -440,12 +456,23 @@ export class WalletService {
           },
         });
 
-        return {
+        const errorBody = {
           failed: true,
           apiCode: ApiCode.WALLET_INVALID_TRANSFER,
           message: 'Failed to transfer money from this wallet',
           requestId: req.requestId,
         };
+
+        await this.idempotencyService.completeKey(
+          req,
+          {
+            key: claimed.key,
+            responseBody: errorBody,
+          },
+          tx,
+        );
+
+        return errorBody;
       }
 
       const targetWalletResult = await tx.wallets.updateMany({
@@ -480,7 +507,7 @@ export class WalletService {
         },
       });
 
-      const sourceLedgerEntryResult = await tx.ledgerEntries.create({
+      await tx.ledgerEntries.create({
         data: {
           wallet_id: foundSourceWallet.id,
           direction: Direction.DEBIT,
@@ -490,7 +517,7 @@ export class WalletService {
         },
       });
 
-      const targetLedgerEntryResult = await tx.ledgerEntries.create({
+      await tx.ledgerEntries.create({
         data: {
           wallet_id: foundTargetWallet.id,
           direction: Direction.CREDIT,
@@ -500,38 +527,32 @@ export class WalletService {
         },
       });
 
-      return {
-        sourceWalletResult,
-        targetWalletResult,
-        transactionResult,
-        sourceLedgerEntryResult,
-        targetLedgerEntryResult,
+      const payload = {
+        id: transactionResult.id,
+        sourceWalletId: id,
+        targetWalletId: targetWalletId,
+        status: TransactionStatus.SUCCEEDED,
+        amount: parsedAmount.toString(),
+        currency: foundSourceWallet.currency,
+        requestId: req.requestId,
       };
+
+      await this.idempotencyService.completeKey(
+        req,
+        {
+          key: claimed.key,
+          responseBody: payload,
+        },
+        tx,
+      );
+
+      return payload;
     });
 
     if ('failed' in result) {
-      throw new BadRequestException({
-        apiCode: result.apiCode,
-        message: result.message,
-        requestId: result.requestId,
-      });
+      throw new BadRequestException(result);
     }
 
-    const payload = {
-      id: result.transactionResult.id,
-      sourceWalletId: id,
-      targetWalletId: targetWalletId,
-      status: TransactionStatus.SUCCEEDED,
-      amount: parsedAmount.toString(),
-      currency: foundSourceWallet.currency,
-      requestId: req.requestId,
-    };
-
-    await this.idempotencyService.completeKey(req, {
-      key: claimed.key,
-      responseBody: payload,
-    });
-
-    return payload;
+    return result;
   }
 }
