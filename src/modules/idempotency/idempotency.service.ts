@@ -32,6 +32,18 @@ export class IdempotencyService {
       .digest('hex');
   }
 
+  claimResult(claimed: unknown) {
+    const stored = (claimed as { response_body: string }).response_body;
+    const parsed: unknown =
+      typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
+
+    if (parsed !== null && typeof parsed === 'object' && 'apiCode' in parsed) {
+      throw new BadRequestException(parsed);
+    }
+
+    return parsed;
+  }
+
   async claimKey(req: Request) {
     const key = req.headers[IDEMPOTENCY_KEY_HEADER] as string;
     const user = req.user;

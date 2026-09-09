@@ -176,10 +176,7 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      const stored = claimed.response_body;
-      const parsed: unknown =
-        typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
-      return parsed;
+      return this.idempotencyService.claimResult(claimed);
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -198,11 +195,34 @@ export class WalletService {
       });
 
       if (walletResult.count !== 1) {
-        throw new BadRequestException({
+        await tx.transactions.create({
+          data: {
+            type: TransactionType.DEPOSIT,
+            amount: parsedAmount,
+            fee_amount: new Decimal('0'),
+            source_wallet_id: foundWallet.id,
+            status: TransactionStatus.FAILED,
+            failure_reason: '',
+          },
+        });
+
+        const errorBody = {
+          failed: true,
           apiCode: ApiCode.WALLET_FAILED_TO_UPDATE_BALANCE,
           message: 'Failed to update wallet balance',
           requestId: req.requestId,
-        });
+        };
+
+        await this.idempotencyService.completeKey(
+          req,
+          {
+            key: claimed.key,
+            responseBody: errorBody,
+          },
+          tx,
+        );
+
+        return errorBody;
       }
 
       const transactionResult = await tx.transactions.create({
@@ -215,7 +235,7 @@ export class WalletService {
         },
       });
 
-      const ledgerEntryResult = await tx.ledgerEntries.create({
+      await tx.ledgerEntries.create({
         data: {
           wallet_id: foundWallet.id,
           direction: Direction.CREDIT,
@@ -225,17 +245,32 @@ export class WalletService {
         },
       });
 
-      return { walletResult, transactionResult, ledgerEntryResult };
+      const payload = {
+        id: transactionResult.id,
+        sourceWalletId: foundWallet.id,
+        status: TransactionStatus.SUCCEEDED,
+        amount: parsedAmount.toString(),
+        currency: foundWallet.currency,
+        requestId: req.requestId,
+      };
+
+      await this.idempotencyService.completeKey(
+        req,
+        {
+          key: claimed.key,
+          responseBody: payload,
+        },
+        tx,
+      );
+
+      return payload;
     });
 
-    const payload = { message: 'Deposit successful', result };
+    if ('failed' in result) {
+      throw new BadRequestException(result);
+    }
 
-    await this.idempotencyService.completeKey(req, {
-      key: claimed.key,
-      responseBody: payload,
-    });
-
-    return payload;
+    return result;
   }
 
   async withdrawFromWallet(
@@ -274,10 +309,7 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      const stored = claimed.response_body;
-      const parsed: unknown =
-        typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
-      return parsed;
+      return this.idempotencyService.claimResult(claimed);
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -299,7 +331,35 @@ export class WalletService {
       });
 
       if (walletResult.count !== 1) {
-        throw new BadRequestException('Failed to update wallet balance');
+        // throw new BadRequestException('Failed to update wallet balance');
+        await tx.transactions.create({
+          data: {
+            type: TransactionType.WITHDRAWAL,
+            amount: parsedAmount,
+            fee_amount: new Decimal('0'),
+            source_wallet_id: foundWallet.id,
+            status: TransactionStatus.FAILED,
+            failure_reason: '',
+          },
+        });
+
+        const errorBody = {
+          failed: true,
+          apiCode: ApiCode.WALLET_FAILED_TO_UPDATE_BALANCE,
+          message: 'Failed to update wallet balance',
+          requestId: req.requestId,
+        };
+
+        await this.idempotencyService.completeKey(
+          req,
+          {
+            key: claimed.key,
+            responseBody: errorBody,
+          },
+          tx,
+        );
+
+        return errorBody;
       }
 
       const transactionResult = await tx.transactions.create({
@@ -312,7 +372,7 @@ export class WalletService {
         },
       });
 
-      const ledgerEntryResult = await tx.ledgerEntries.create({
+      await tx.ledgerEntries.create({
         data: {
           wallet_id: foundWallet.id,
           direction: Direction.DEBIT,
@@ -322,17 +382,33 @@ export class WalletService {
         },
       });
 
-      return { walletResult, transactionResult, ledgerEntryResult };
+      // return { walletResult, transactionResult, ledgerEntryResult };
+      const payload = {
+        id: transactionResult.id,
+        sourceWalletId: foundWallet.id,
+        status: TransactionStatus.SUCCEEDED,
+        amount: parsedAmount.toString(),
+        currency: foundWallet.currency,
+        requestId: req.requestId,
+      };
+
+      await this.idempotencyService.completeKey(
+        req,
+        {
+          key: claimed.key,
+          responseBody: payload,
+        },
+        tx,
+      );
+
+      return payload;
     });
 
-    const payload = { message: 'Withdrawal successful', result };
+    if ('failed' in result) {
+      throw new BadRequestException(result);
+    }
 
-    await this.idempotencyService.completeKey(req, {
-      key: claimed.key,
-      responseBody: payload,
-    });
-
-    return payload;
+    return result;
   }
 
   async createTransfer(id: string, body: CreateTransferDto, req: Request) {
@@ -404,24 +480,7 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      const stored = claimed.response_body;
-      const parsed: unknown =
-        typeof stored === 'string' ? (JSON.parse(stored) as unknown) : stored;
-
-      if (
-        parsed !== null &&
-        typeof parsed === 'object' &&
-        'apiCode' in parsed
-      ) {
-        throw new BadRequestException(parsed);
-      }
-
-      // const _parsed = {
-      //   ...(parsed as Record<string, unknown>),
-      //   isUpdated: true,
-      // } as unknown;
-      // return _parsed;
-      return parsed;
+      return this.idempotencyService.claimResult(claimed);
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
