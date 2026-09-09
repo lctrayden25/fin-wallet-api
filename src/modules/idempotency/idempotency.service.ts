@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -15,12 +16,15 @@ import { CompleteKeyDto } from './dto/completeKey.dto';
 import { IDEMPOTENCY_KEY_HEADER } from 'src/common/utils/constants';
 import { ApiCode } from 'src/common/utils/apiCode';
 import { Prisma } from 'generated/prisma/client';
+import { Cron, CronExpression } from '@nestjs/schedule';
 
 @Injectable()
 export class IdempotencyService {
   constructor(private readonly prisma: PrismaService) {
     console.log('IdempotencyService constructor');
   }
+
+  private readonly logger = new Logger(IdempotencyService.name);
 
   hashPayload(payload: {
     body: unknown;
@@ -153,5 +157,33 @@ export class IdempotencyService {
     });
 
     return updated;
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_1AM, {
+    name: 'deleteCompletedKeys',
+    timeZone: 'Asia/Hong_Kong',
+  })
+  async deleteCompletedKeysCronJob() {
+    try {
+      const result = await this.prisma.idempotencyKeys.deleteMany({
+        where: {
+          status: IdempotencyKeyStatus.COMPLETED,
+          created_at: {
+            lte: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7), // 7 days
+          },
+        },
+      });
+
+      const logging = {
+        message: 'deleteCompletedKeys cron job executed',
+        count: result.count,
+        deletedAt: new Date().toISOString(),
+      };
+
+      return this.logger.log(logging);
+    } catch (error) {
+      this.logger.error(error);
+      throw error;
+    }
   }
 }
