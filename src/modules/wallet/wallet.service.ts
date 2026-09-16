@@ -614,4 +614,55 @@ export class WalletService {
 
     return result;
   }
+
+  async recomputeWalletBalance(walletId: string, req: Request) {
+    const user = req.user;
+    if (!user?.id) {
+      throw new UnauthorizedException({
+        apiCode: ApiCode.AUTH_UNAUTHORIZED,
+        message: 'You are not authorized to recompute wallet balance',
+        requestId: req.requestId,
+      });
+    }
+
+    const foundWallet = await this.getWalletById(walletId, req);
+    if (!foundWallet) {
+      throw new NotFoundException({
+        apiCode: ApiCode.WALLET_NOT_FOUND,
+        message: 'Wallet not found',
+        requestId: req.requestId,
+      });
+    }
+
+    const cachedBalance = new Decimal(foundWallet.balance ?? 0);
+    const ledgerCreditBalance = await this.prisma.ledgerEntries.aggregate({
+      where: {
+        wallet_id: foundWallet.id,
+        direction: Direction.CREDIT,
+      },
+      _sum: {
+        amount: true,
+      },
+    });
+    const ledgerDebitBalance = await this.prisma.ledgerEntries.aggregate({
+      where: {
+        wallet_id: foundWallet.id,
+        direction: Direction.DEBIT,
+      },
+      _sum: {
+        amount: true,
+      },
+    });
+
+    const ledgerTotalBalance = new Decimal(
+      ledgerCreditBalance._sum.amount ?? 0,
+    ).minus(ledgerDebitBalance._sum.amount ?? 0);
+
+    return {
+      walletId,
+      cachedBalance: cachedBalance.toString(),
+      ledgerTotalBalance: ledgerTotalBalance.toString(),
+      isMatch: cachedBalance.equals(ledgerTotalBalance),
+    };
+  }
 }

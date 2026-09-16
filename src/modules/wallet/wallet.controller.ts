@@ -74,4 +74,9 @@ export class WalletController {
   ) {
     return await this.walletService.createTransfer(id, body, req);
   }
+
+  @Get('/:id/recompute-balance')
+  async recomputeWalletBalance(@Param('id') id: string, @Req() req: Request) {
+    return await this.walletService.recomputeWalletBalance(id, req);
+  }
 }
