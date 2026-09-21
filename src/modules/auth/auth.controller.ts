@@ -9,8 +9,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { RegisterDto } from './dto/register.dto';
-import { LoginDto, LoginResponseDto } from './dto/login.dto';
+import { RegisterRequestDto } from './dto/register.dto';
+import { LoginRequestDto, LoginResponseDto } from './dto/login.dto';
 import { AuthGuard } from './auth.guard';
 import type { Request } from 'express';
 
@@ -20,14 +20,14 @@ export class AuthController {
 
   @HttpCode(HttpStatus.CREATED)
   @Post('register')
-  async register(@Body() body: RegisterDto, @Req() req: Request) {
+  async register(@Body() body: RegisterRequestDto, @Req() req: Request) {
     return await this.authService.register(body, req);
   }
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
   async login(
-    @Body() body: LoginDto,
+    @Body() body: LoginRequestDto,
     @Req() req: Request,
   ): Promise<LoginResponseDto> {
     return await this.authService.login(body, req);

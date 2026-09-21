@@ -7,7 +7,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { CreateWalletRequestDto } from './dto/createWallet.dto';
+import {
+  CreateWalletRequestDto,
+  CreateWalletResponseDto,
+} from './dto/createWallet.dto';
 import {
   Direction,
   IdempotencyKeyStatus,
@@ -19,11 +22,17 @@ import {
 import { Request } from 'express';
 import {
   DepositToWalletRequestDto,
-  DepositToWalletResponse,
+  DepositToWalletResponseDto,
 } from './dto/depositToWallet.dto';
 import Decimal from 'decimal.js';
-import { WithdrawFromWalletRequestDto } from './dto/withdrawFromWallet.dto';
-import { CreateTransferRequestDto } from './dto/createTransfer.dto';
+import {
+  WithdrawFromWalletRequestDto,
+  WithdrawFromWalletResponseDto,
+} from './dto/withdrawFromWallet.dto';
+import {
+  CreateTransferRequestDto,
+  CreateTransferResponseDto,
+} from './dto/createTransfer.dto';
 import { IdempotencyService } from '../idempotency/idempotency.service';
 import { ApiCode } from 'src/common/utils/apiCode';
 
@@ -97,7 +106,10 @@ export class WalletService {
     return wallet;
   }
 
-  async createWallet(body: CreateWalletRequestDto, req: Request) {
+  async createWallet(
+    body: CreateWalletRequestDto,
+    req: Request,
+  ): Promise<CreateWalletResponseDto> {
     const { currency } = body;
 
     const loggedInUser = req.user;
@@ -143,14 +155,20 @@ export class WalletService {
       data: newWalletData,
     });
 
-    return { newWallet };
+    return {
+      id: newWallet.id,
+      user_id: newWallet.user_id,
+      currency: newWallet.currency,
+      balance: newWallet.balance.toString(),
+      status: newWallet.status,
+    };
   }
 
   async depositToWallet(
     id: string,
     body: DepositToWalletRequestDto,
     req: Request,
-  ): Promise<DepositToWalletResponse | string> {
+  ): Promise<DepositToWalletResponseDto | string> {
     if (!req.user?.id) {
       throw new UnauthorizedException({
         apiCode: ApiCode.AUTH_UNAUTHORIZED,
@@ -284,7 +302,7 @@ export class WalletService {
     id: string,
     body: WithdrawFromWalletRequestDto,
     req: Request,
-  ) {
+  ): Promise<WithdrawFromWalletResponseDto> {
     if (!req.user?.id) {
       throw new UnauthorizedException({
         apiCode: ApiCode.AUTH_UNAUTHORIZED,
@@ -316,7 +334,9 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return this.idempotencyService.claimResult(claimed);
+      return this.idempotencyService.claimResult(
+        claimed,
+      ) as WithdrawFromWalletResponseDto;
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -422,7 +442,7 @@ export class WalletService {
     id: string,
     body: CreateTransferRequestDto,
     req: Request,
-  ) {
+  ): Promise<CreateTransferResponseDto> {
     const { amount, targetWalletId } = body;
 
     if (!req.user?.id) {
@@ -491,7 +511,9 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return this.idempotencyService.claimResult(claimed);
+      return this.idempotencyService.claimResult(
+        claimed,
+      ) as CreateTransferResponseDto;
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
