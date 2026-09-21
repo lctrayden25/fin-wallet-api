@@ -3,7 +3,7 @@ import { IdempotencyService } from './idempotency.service';
 import { AuthGuard } from '../auth/auth.guard';
 // import { ClaimKeyDto } from './dto/claimKey.dto';
 import type { Request } from 'express';
-import { CompleteKeyDto } from './dto/completeKey.dto';
+import { CompleteKeyRequestDto } from './dto/completeKey.dto';
 
 @Controller('idempotency')
 @UseGuards(AuthGuard)
@@ -14,7 +14,7 @@ export class IdempotencyController {
     return this.idempotencyService.claimKey(req);
   }
 
-  async completeKey(@Req() req: Request, @Body() body: CompleteKeyDto) {
+  async completeKey(@Req() req: Request, @Body() body: CompleteKeyRequestDto) {
     return this.idempotencyService.completeKey(req, body);
   }
 

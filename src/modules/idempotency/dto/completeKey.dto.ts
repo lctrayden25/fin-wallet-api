@@ -1,6 +1,6 @@
 import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
 
-export class CompleteKeyDto {
+export class CompleteKeyRequestDto {
   @IsString()
   userId?: string | undefined;
 

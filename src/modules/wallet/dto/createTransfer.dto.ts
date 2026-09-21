@@ -1,6 +1,6 @@
 import { IsNotEmpty, IsString } from 'class-validator';
 
-export class CreateTransferDto {
+export class CreateTransferRequestDto {
   @IsString()
   @IsNotEmpty()
   amount: string;

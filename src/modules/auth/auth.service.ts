@@ -5,10 +5,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { RegisterDto } from './dto/register.dto';
+import { RegisterRequestDto, RegisterResponseDto } from './dto/register.dto';
 import { hash, verify } from 'argon2';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compiler-edge';
-import { LoginDto, LoginResponseDto } from './dto/login.dto';
+import { LoginRequestDto, LoginResponseDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
 import { ApiCode } from 'src/common/utils/apiCode';
 import { Request } from 'express';
@@ -24,7 +24,10 @@ export class AuthService implements OnModuleInit {
     console.log('AuthService initialized');
   }
 
-  async register(registerInput: RegisterDto, req: Request) {
+  async register(
+    registerInput: RegisterRequestDto,
+    req: Request,
+  ): Promise<RegisterResponseDto> {
     const { email, password } = registerInput;
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -71,7 +74,10 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async login(loginInput: LoginDto, req: Request): Promise<LoginResponseDto> {
+  async login(
+    loginInput: LoginRequestDto,
+    req: Request,
+  ): Promise<LoginResponseDto> {
     const { email, password } = loginInput;
     const normalizedEmail = email.trim().toLowerCase();
     const foundUser = await this.prisma.users.findUnique({

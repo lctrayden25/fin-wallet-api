@@ -12,7 +12,7 @@ import { validate as isUUID } from 'uuid';
 import { createHash } from 'crypto';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/wasm-compiler-edge';
 import { IdempotencyKeyStatus } from 'generated/prisma/enums';
-import { CompleteKeyDto } from './dto/completeKey.dto';
+import { CompleteKeyRequestDto } from './dto/completeKey.dto';
 import { IDEMPOTENCY_KEY_HEADER } from 'src/common/utils/constants';
 import { ApiCode } from 'src/common/utils/apiCode';
 import { Prisma } from 'generated/prisma/client';
@@ -130,7 +130,7 @@ export class IdempotencyService {
 
   async completeKey(
     req: Request,
-    body: CompleteKeyDto,
+    body: CompleteKeyRequestDto,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
     const { key, responseCode, responseBody } = body;

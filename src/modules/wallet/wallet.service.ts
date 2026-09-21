@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { CreateWalletDto } from './dto/createWallet.dto';
+import { CreateWalletRequestDto } from './dto/createWallet.dto';
 import {
   Direction,
   IdempotencyKeyStatus,
@@ -17,10 +17,13 @@ import {
   WalletStatus,
 } from 'generated/prisma/client';
 import { Request } from 'express';
-import { DepositToWalletDto } from './dto/depositToWallet.dto';
+import {
+  DepositToWalletRequestDto,
+  DepositToWalletResponse,
+} from './dto/depositToWallet.dto';
 import Decimal from 'decimal.js';
-import { WithdrawFromWalletDto } from './dto/withdrawFromWallet.dto';
-import { CreateTransferDto } from './dto/createTransfer.dto';
+import { WithdrawFromWalletRequestDto } from './dto/withdrawFromWallet.dto';
+import { CreateTransferRequestDto } from './dto/createTransfer.dto';
 import { IdempotencyService } from '../idempotency/idempotency.service';
 import { ApiCode } from 'src/common/utils/apiCode';
 
@@ -94,7 +97,7 @@ export class WalletService {
     return wallet;
   }
 
-  async createWallet(body: CreateWalletDto, req: Request) {
+  async createWallet(body: CreateWalletRequestDto, req: Request) {
     const { currency } = body;
 
     const loggedInUser = req.user;
@@ -143,7 +146,11 @@ export class WalletService {
     return { newWallet };
   }
 
-  async depositToWallet(id: string, body: DepositToWalletDto, req: Request) {
+  async depositToWallet(
+    id: string,
+    body: DepositToWalletRequestDto,
+    req: Request,
+  ): Promise<DepositToWalletResponse | string> {
     if (!req.user?.id) {
       throw new UnauthorizedException({
         apiCode: ApiCode.AUTH_UNAUTHORIZED,
@@ -176,7 +183,7 @@ export class WalletService {
     const claimed = await this.idempotencyService.claimKey(req);
 
     if (claimed.status === IdempotencyKeyStatus.COMPLETED) {
-      return this.idempotencyService.claimResult(claimed);
+      return this.idempotencyService.claimResult(claimed) as string;
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -275,7 +282,7 @@ export class WalletService {
 
   async withdrawFromWallet(
     id: string,
-    body: WithdrawFromWalletDto,
+    body: WithdrawFromWalletRequestDto,
     req: Request,
   ) {
     if (!req.user?.id) {
@@ -411,7 +418,11 @@ export class WalletService {
     return result;
   }
 
-  async createTransfer(id: string, body: CreateTransferDto, req: Request) {
+  async createTransfer(
+    id: string,
+    body: CreateTransferRequestDto,
+    req: Request,
+  ) {
     const { amount, targetWalletId } = body;
 
     if (!req.user?.id) {

@@ -9,11 +9,11 @@ import {
 } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { AuthGuard } from '../auth/auth.guard';
-import { CreateWalletDto } from './dto/createWallet.dto';
+import { CreateWalletRequestDto } from './dto/createWallet.dto';
 import type { Request } from 'express';
-import { DepositToWalletDto } from './dto/depositToWallet.dto';
-import { WithdrawFromWalletDto } from './dto/withdrawFromWallet.dto';
-import { CreateTransferDto } from './dto/createTransfer.dto';
+import { DepositToWalletRequestDto } from './dto/depositToWallet.dto';
+import { WithdrawFromWalletRequestDto } from './dto/withdrawFromWallet.dto';
+import { CreateTransferRequestDto } from './dto/createTransfer.dto';
 
 @Controller('wallet')
 @UseGuards(AuthGuard) // this guard is applied to all routes in this controller
@@ -44,14 +44,17 @@ export class WalletController {
   }
 
   @Post()
-  async createWallet(@Body() body: CreateWalletDto, @Req() req: Request) {
+  async createWallet(
+    @Body() body: CreateWalletRequestDto,
+    @Req() req: Request,
+  ) {
     return await this.walletService.createWallet(body, req);
   }
 
   @Post('/:id/deposits')
   async depositToWallet(
     @Param('id') id: string,
-    @Body() body: DepositToWalletDto,
+    @Body() body: DepositToWalletRequestDto,
     @Req() req: Request,
   ) {
     return await this.walletService.depositToWallet(id, body, req);
@@ -60,7 +63,7 @@ export class WalletController {
   @Post('/:id/withdrawals')
   async withdrawFromWallet(
     @Param('id') id: string,
-    @Body() body: WithdrawFromWalletDto,
+    @Body() body: WithdrawFromWalletRequestDto,
     @Req() req: Request,
   ) {
     return await this.walletService.withdrawFromWallet(id, body, req);
@@ -69,7 +72,7 @@ export class WalletController {
   @Post('/:id/transfers')
   async createTransfer(
     @Param('id') id: string,
-    @Body() body: CreateTransferDto,
+    @Body() body: CreateTransferRequestDto,
     @Req() req: Request,
   ) {
     return await this.walletService.createTransfer(id, body, req);
