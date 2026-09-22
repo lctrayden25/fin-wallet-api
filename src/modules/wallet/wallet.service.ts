@@ -581,11 +581,42 @@ export class WalletService {
       });
 
       if (targetWalletResult.count !== 1) {
-        throw new BadRequestException({
+        await tx.wallets.update({
+          where: { id: foundSourceWallet.id },
+          data: {
+            balance: { increment: parsedAmount },
+          },
+        });
+
+        await tx.transactions.create({
+          data: {
+            type: TransactionType.TRANSFER,
+            amount: parsedAmount,
+            fee_amount: new Decimal('0'),
+            source_wallet_id: foundSourceWallet.id,
+            target_wallet_id: foundTargetWallet.id,
+            status: TransactionStatus.FAILED,
+            failure_reason: 'Target wallet is not active',
+          },
+        });
+
+        const errorBody = {
+          failed: true,
           apiCode: ApiCode.WALLET_INVALID_TRANSFER,
           message: 'You cannot transfer money to this wallet',
           requestId: req.requestId,
-        });
+        };
+
+        await this.idempotencyService.completeKey(
+          req,
+          {
+            key: claimed.key,
+            responseBody: errorBody,
+          },
+          tx,
+        );
+
+        return errorBody;
       }
 
       const transactionResult = await tx.transactions.create({
