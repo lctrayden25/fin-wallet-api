@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Req,
@@ -43,6 +45,7 @@ export class WalletController {
     return await this.walletService.getWalletById(id, req);
   }
 
+  @HttpCode(HttpStatus.CREATED)
   @Post()
   async createWallet(
     @Body() body: CreateWalletRequestDto,
