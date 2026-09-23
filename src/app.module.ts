@@ -10,6 +10,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { IdempotencyModule } from './modules/idempotency/idempotency.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ForeignExchangeModule } from './modules/foreignExchange/foreignExchange.module';
 
 @Module({
   imports: [
@@ -17,9 +18,15 @@ import { ScheduleModule } from '@nestjs/schedule';
     AuthModule,
     IdempotencyModule,
     WalletModule,
+    ForeignExchangeModule,
 
+    // config, e.g environment variables
     ConfigModule.forRoot({ isGlobal: true }),
+
+    // cron jobs
     ScheduleModule.forRoot(),
+
+    // rate limiting
     ThrottlerModule.forRoot({
       throttlers: [
         {
