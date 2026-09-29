@@ -1,48 +1,81 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { GetFxQuoteDto } from './dto/getFxQuote.dto';
-import type { Request } from 'express';
 import { PrismaService } from 'src/prisma/prisma.service';
+// import { ApiCode } from 'src/common/utils/apiCode';
+// import Decimal from 'decimal.js';
+import { ConfigService } from '@nestjs/config';
+import { GetFxQuoteDto } from './dto/getFxQuote.dto';
+import { Request } from 'express';
 import { ApiCode } from 'src/common/utils/apiCode';
 import Decimal from 'decimal.js';
-import { ConfigService } from '@nestjs/config';
-// import { Currency } from 'generated/prisma/enums';
-// import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Currency } from 'generated/prisma/enums';
 
-// const RATE_CACHE_KEY_PREFIX = 'fx_rate:';
-// const RATE_CACHE_TTL_MS = 10 * 60 * 1000;
+const RATE_API_URL = 'https://api.exchangerate.fun/latest';
+const RATE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const QUOTE_TTL_MS = 45 * 1000; // 45 seconds
+const FEE_BPS = 0;
 
 @Injectable()
 export class ForeignExchangeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
-    // @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {
-    console.log({ configService: configService.get('REDIS_URL') as string });
+    // console.log({ configService: configService.get('REDIS_URL') as string });
   }
 
-  testing() {
-    return 'testing';
+  private readonly rateCache = new Map<
+    string,
+    { rate: Decimal; expiresAt: number }
+  >();
+
+  async getCurrencyRate(
+    baseCurrency: Currency,
+    quoteCurrency: Currency,
+    requestId: string,
+  ) {
+    const cacheKey = `fx_rate:${baseCurrency}:${quoteCurrency}`;
+    const cached = this.rateCache.get(cacheKey);
+    const now = Date.now();
+
+    if (cached && cached.expiresAt > now) {
+      console.log('Cached rate found');
+      return cached.rate;
+    }
+
+    const fetchRate = await fetch(`${RATE_API_URL}?base=${baseCurrency}`);
+    const rateResponse = (await fetchRate.json()) as {
+      base: string;
+      rates: Record<string, number>;
+      timestamp: number;
+    };
+
+    if (!rateResponse.rates[quoteCurrency]) {
+      throw new BadRequestException({
+        apiCode: ApiCode.FX_RATE_UNAVAILABLE,
+        message: 'Quote currency not available',
+        requestId,
+      });
+    }
+
+    const rateData = {
+      rate: new Decimal(rateResponse.rates[quoteCurrency]),
+      expiresAt: now + RATE_CACHE_TTL_MS,
+    };
+
+    this.rateCache.set(cacheKey, rateData);
+
+    console.log('Rate cached');
+    return rateData.rate;
   }
 
-  //   private async getCurrencyRate(
-  //     baseCurrency: Currency,
-  //     quoteCurrency: Currency,
-  //     req: Request,
-  //   ) {
-  //     const cacheKey = `${RATE_CACHE_KEY_PREFIX}${baseCurrency}`;
-  //     // const cached = await
-  //   }
-
-  // eslint-disable-next-line @typescript-eslint/require-await
-  async getFxQuote(query: GetFxQuoteDto, req: Request) {
+  async getFxQuote(body: GetFxQuoteDto, req: Request) {
     const requestId = req.requestId;
-    const { baseCurrency, quoteCurrency, amount } = query;
+    const { baseCurrency, quoteCurrency, amount } = body;
 
     if (baseCurrency === quoteCurrency) {
       throw new BadRequestException({
         apiCode: ApiCode.FX_INVALID_PAIR,
-        message: 'Invalid currency pair',
+        message: 'Base and quote currencies cannot be the same',
         requestId,
       });
     }
@@ -53,12 +86,43 @@ export class ForeignExchangeService {
       if (parsedAmount.lte(0) || parsedAmount.isNaN()) {
         throw new BadRequestException({
           apiCode: ApiCode.FX_INVALID_AMOUNT,
-          message: 'Invalid amount',
+          message: 'Amount must be greater than 0',
           requestId,
         });
       }
     }
 
-    // pending to get the rate from the cache
+    const rate = await this.getCurrencyRate(
+      baseCurrency,
+      quoteCurrency,
+      requestId,
+    );
+
+    const quote = await this.prisma.fxQuotes.create({
+      data: {
+        base_currency: baseCurrency,
+        quote_currency: quoteCurrency,
+        rate: rate.toFixed(4),
+        fee_bps: FEE_BPS,
+        expires_at: new Date(Date.now() + QUOTE_TTL_MS),
+      },
+    });
+
+    const convertedAmount =
+      parsedAmount !== undefined
+        ? parsedAmount.mul(rate).toFixed(2)
+        : undefined;
+
+    return {
+      id: quote.id,
+      baseCurrency,
+      quoteCurrency,
+      rate: quote.rate.toFixed(4),
+      feeBps: quote.fee_bps,
+      expiresAt: quote.expires_at,
+      amount: parsedAmount?.toFixed(),
+      convertedAmount,
+      requestId,
+    };
   }
 }
