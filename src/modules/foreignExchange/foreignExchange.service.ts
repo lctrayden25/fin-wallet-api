@@ -4,7 +4,7 @@ import { PrismaService } from 'src/prisma/prisma.service';
 // import Decimal from 'decimal.js';
 import { ConfigService } from '@nestjs/config';
 import { GetFxQuoteDto } from './dto/getFxQuote.dto';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { ApiCode } from 'src/common/utils/apiCode';
 import Decimal from 'decimal.js';
 import { Currency } from 'generated/prisma/enums';
@@ -68,9 +68,9 @@ export class ForeignExchangeService {
     return rateData.rate;
   }
 
-  async getFxQuote(body: GetFxQuoteDto, req: Request) {
+  async getFxQuote(query: GetFxQuoteDto, req: Request) {
     const requestId = req.requestId;
-    const { baseCurrency, quoteCurrency, amount } = body;
+    const { baseCurrency, quoteCurrency, amount } = query;
 
     if (baseCurrency === quoteCurrency) {
       throw new BadRequestException({
