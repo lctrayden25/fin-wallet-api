@@ -29,3 +29,15 @@ export class GetFxQuoteDto {
   //   })
   amount?: string;
 }
+
+export class GetFxQuoteResponseDto {
+  id: string;
+  baseCurrency: Currency;
+  quoteCurrency: Currency;
+  rate: string;
+  feeBps: number;
+  expiresAt: Date;
+  amount: string;
+  convertedAmount?: string;
+  requestId: string;
+}

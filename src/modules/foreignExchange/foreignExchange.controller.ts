@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
 import { ForeignExchangeService } from './foreignExchange.service';
-import { GetFxQuoteDto } from './dto/getFxQuote.dto';
+import { GetFxQuoteDto, GetFxQuoteResponseDto } from './dto/getFxQuote.dto';
 // import { Currency } from 'generated/prisma/enums';
 import type { Request } from 'express';
+import { TransferFxDto } from './dto/transferFx.dto';
 
 @Controller('fx')
 export class ForeignExchangeController {
@@ -11,7 +12,15 @@ export class ForeignExchangeController {
   ) {}
 
   @Get('/quote')
-  async getFxQuote(@Query() query: GetFxQuoteDto, @Req() req: Request) {
+  async getFxQuote(
+    @Query() query: GetFxQuoteDto,
+    @Req() req: Request,
+  ): Promise<GetFxQuoteResponseDto> {
     return await this.foreignExchangeService.getFxQuote(query, req);
+  }
+
+  @Post('/transfer')
+  async transferFx(@Body() body: TransferFxDto, @Req() req: Request) {
+    return await this.foreignExchangeService.transferFx(body, req);
   }
 }
